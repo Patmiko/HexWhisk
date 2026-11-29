@@ -1,0 +1,147 @@
+//
+//  CommentsView.swift
+//  HexWhisk
+//
+//  Created by Patryk Mikołajewicz on 26/11/2026.
+//
+
+import SwiftUI
+
+struct CommentsView: View {
+    @Environment(\.recipeService) private var recipeService
+    @State private var viewModel: CommentsViewModel
+    @FocusState private var isComposerFocused: Bool
+
+    init(recipe: Recipe) {
+        _viewModel = State(initialValue: CommentsViewModel(recipe: recipe))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.horizontal, 20)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+
+            LoadStateView(state: viewModel.state) {
+                await viewModel.load(using: recipeService)
+            } content: { comments in
+                commentList(comments)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            composer
+        }
+        .background(Color.clubBackground.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task {
+            await viewModel.load(using: recipeService)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Kitchen chatter · \(viewModel.commentCount)")
+                .font(.title2)
+                .foregroundStyle(Color.clubInk)
+            Text(viewModel.recipe.title)
+                .font(.footnote)
+                .foregroundStyle(Color.clubMutedInk)
+        }
+    }
+
+    @ViewBuilder
+    private func commentList(_ comments: [RecipeComment]) -> some View {
+        if comments.isEmpty {
+            ContentUnavailableView(
+                "No chatter yet",
+                systemImage: "bubble.left",
+                description: Text("Be the first to say something nice.")
+            )
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(comments) { comment in
+                        CommentRow(comment: comment) {
+                            viewModel.toggleLike(comment.id)
+                        } onReply: {
+                            viewModel.reply(to: comment)
+                            isComposerFocused = true
+                        }
+
+                        ForEach(comment.replies) { reply in
+                            CommentRow(comment: reply, isReply: true) {
+                                viewModel.toggleLike(reply.id)
+                            }
+                            .padding(.leading, 12)
+                            .overlay(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.clubLavender)
+                                    .frame(width: 2)
+                            }
+                            .padding(.leading, 46)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let replyingTo = viewModel.replyingTo {
+                HStack {
+                    Text("Replying to \(Text(replyingTo.author.name).bold().foregroundStyle(Color.clubInk))")
+                        .foregroundStyle(Color.clubMutedInk)
+                    Spacer()
+                    Button("Cancel") {
+                        viewModel.cancelReply()
+                    }
+                }
+                .font(.footnote)
+                .padding(.horizontal, 4)
+            }
+
+            HStack(spacing: 8) {
+                TextField(viewModel.replyingTo == nil ? "Add a comment…" : "Write a reply…", text: $viewModel.draft, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($isComposerFocused)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Color.clubRaised, in: .rect(cornerRadius: 22))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22)
+                            .strokeBorder(Color.clubInk.opacity(0.1))
+                    }
+
+                Button("Send", systemImage: "arrow.up") {
+                    Task { await viewModel.send(using: recipeService) }
+                }
+                .labelStyle(.iconOnly)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(Color.accentColor.opacity(viewModel.canSend ? 1 : 0.35), in: .circle)
+                .disabled(!viewModel.canSend)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Color.clubBackground)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+}
+
+#Preview {
+    Text("Recipe")
+        .sheet(isPresented: .constant(true)) {
+            CommentsView(recipe: SampleData.misoNoodles)
+        }
+}
