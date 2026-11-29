@@ -23,6 +23,8 @@ struct RecipePhoto: View {
                     .scaledToFill()
             }
             .clipShape(.rect(cornerRadius: cornerRadius))
+            // Clipping is visual only; without this, the overflowing scaledToFill image still catches taps.
+            .contentShape(.rect(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
     }
 }
