@@ -13,7 +13,13 @@ struct RecipeDetailView: View {
     @State private var isShowingComments = false
 
     init(recipe: Recipe) {
-        _viewModel = State(initialValue: RecipeDetailViewModel(recipe: recipe))
+        // The Settings value is only the starting choice; the picker below can override it per recipe.
+        _viewModel = State(
+            initialValue: RecipeDetailViewModel(
+                recipe: recipe,
+                measurementSystem: UserDefaults.standard.measurementSystem
+            )
+        )
     }
 
     private var recipe: Recipe { viewModel.recipe }
@@ -31,12 +37,13 @@ struct RecipeDetailView: View {
                 servingsRow
                 nutrition
 
-                sectionTitle("What goes in")
+                ingredientsHeader
                 Text(viewModel.ingredientsText)
                     .font(.footnote)
                     .foregroundStyle(Color.clubInk)
                     .contentTransition(.numericText())
                     .animation(.default, value: viewModel.servings)
+                    .animation(.default, value: viewModel.measurementSystem)
 
                 sectionTitle("Make a little magic")
                 VStack(alignment: .leading, spacing: 8) {
@@ -84,6 +91,20 @@ struct RecipeDetailView: View {
             Spacer()
             Stepper("Servings", value: $viewModel.servings, in: 1...12)
                 .labelsHidden()
+        }
+    }
+
+    private var ingredientsHeader: some View {
+        HStack(alignment: .firstTextBaseline) {
+            sectionTitle("What goes in")
+            Spacer()
+            Picker("Units", selection: $viewModel.measurementSystem) {
+                ForEach(MeasurementSystem.allCases, id: \.self) { system in
+                    Text(system.title)
+                }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
         }
     }
 

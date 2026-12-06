@@ -9,7 +9,7 @@ import SwiftUI
 
 @main
 struct HexWhiskApp: App {
-    @AppStorage(AppStorageKey.isDarkModeEnabled) private var isDarkModeEnabled = false
+    @AppStorage(AppStorageKey.isDarkModeEnabled) private var isDarkModeEnabled = AppStorageDefault.isDarkModeEnabled
 
     var body: some Scene {
         WindowGroup {

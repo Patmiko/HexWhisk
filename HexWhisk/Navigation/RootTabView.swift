@@ -43,7 +43,7 @@ struct RootTabView: View {
             case .settings:
                 SettingsView()
             case .shareRecipe:
-                SettingsView()
+                ShareRecipeView()
             }
         }
         .fullScreenCover(item: $router.presentedAuthRoute) { route in

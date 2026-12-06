@@ -29,7 +29,8 @@ struct NavigationMenuPanel: View {
                 tabAction(for: .discover)
                 tabAction(for: .saved)
                 NavigationMenuQuickAction(title: "Share", systemImage: "plus") {
-                    router.presentedOverlay = .loginPrompt
+                    router.presentedOverlay = nil
+                    router.presentedSheet = .shareRecipe
                 }
             }
             .padding(.horizontal, 10)

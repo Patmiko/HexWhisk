@@ -8,16 +8,50 @@
 import Foundation
 
 struct Ingredient: Codable, Hashable {
-    let amount: Double
-    let unit: String
+    /// `nil` for amounts like "salt to taste", matching a nullable quantity in the database.
+    let amount: Double?
+    let unit: IngredientUnit
     let name: String
 
+    /// Scales the stored amount; the unit stays as authored, conversion happens only for display.
     func scaled(by factor: Double) -> Ingredient {
-        Ingredient(amount: amount * factor, unit: unit, name: name)
+        Ingredient(amount: amount.map { $0 * factor }, unit: unit, name: name)
     }
 
-    var displayText: String {
-        let formattedAmount = amount.formatted(.number.precision(.fractionLength(0...1)))
-        return unit.isEmpty ? "\(formattedAmount) \(name)" : "\(formattedAmount)\(unit) \(name)"
+    func displayText(in system: MeasurementSystem, locale: Locale = .current) -> String {
+        guard let amount else { return name }
+
+        switch unit.family {
+        case .mass:
+            let mass = Measurement(value: amount, unit: UnitMass.grams)
+            let converted = mass.converted(to: system.preferredMassUnit(for: mass))
+            return "\(Self.format(converted, locale: locale)) \(name)"
+        case .volume:
+            let volume = Measurement(value: amount, unit: UnitVolume.milliliters)
+            let converted = volume.converted(to: system.preferredVolumeUnit(for: volume))
+            return "\(Self.format(converted, locale: locale)) \(name)"
+        case .spoon, .other:
+            return "\(Self.format(amount, locale: locale)) \(unit.label) \(name)"
+        case .count:
+            return "\(Self.format(amount, locale: locale)) \(name)"
+        }
+    }
+
+    /// Up to 3 significant digits: "14.1", "400", and small amounts stay visible ("0.07", not "0").
+    private static let numberStyle = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3))
+
+    private static func format<UnitType: Dimension>(_ measurement: Measurement<UnitType>, locale: Locale) -> String {
+        // Foundation abbreviates cups to a bare "c", so cups are written out ("1.25 cups").
+        let width: Measurement<UnitType>.FormatStyle.UnitWidth =
+            measurement.unit == UnitVolume.cups ? .wide : .abbreviated
+        // `.asProvided` shows exactly the unit we converted to, instead of the device region's choice.
+        return measurement.formatted(
+            .measurement(width: width, usage: .asProvided, numberFormatStyle: numberStyle)
+                .locale(locale)
+        )
+    }
+
+    private static func format(_ amount: Double, locale: Locale) -> String {
+        amount.formatted(numberStyle.locale(locale))
     }
 }

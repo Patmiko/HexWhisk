@@ -41,7 +41,6 @@ struct AuthFlowView: View {
         }
     }
 
-    // Going to a screen that is already in the flow goes back to it instead of stacking a copy.
     private func show(_ route: AuthRoute) {
         if route == startRoute {
             path.removeAll()

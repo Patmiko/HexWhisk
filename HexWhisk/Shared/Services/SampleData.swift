@@ -33,14 +33,14 @@ enum SampleData {
         tags: [.vegetarian, .quick, .dinner],
         nutritionPerServing: Nutrition(calories: 480, proteinGrams: 24, carbsGrams: 60, fatGrams: 16),
         ingredients: [
-            Ingredient(amount: 400, unit: "g", name: "cooked udon"),
-            Ingredient(amount: 240, unit: "g", name: "firm tofu"),
-            Ingredient(amount: 2, unit: " tbsp", name: "white miso"),
-            Ingredient(amount: 1, unit: " tbsp", name: "tahini"),
-            Ingredient(amount: 1, unit: " tbsp", name: "chili crisp"),
-            Ingredient(amount: 2, unit: "", name: "spring onions"),
-            Ingredient(amount: 1, unit: " tsp", name: "sesame seeds"),
-            Ingredient(amount: 60, unit: "ml", name: "noodle water"),
+            Ingredient(amount: 400, unit: .grams, name: "cooked udon"),
+            Ingredient(amount: 240, unit: .grams, name: "firm tofu"),
+            Ingredient(amount: 2, unit: .tablespoons, name: "white miso"),
+            Ingredient(amount: 1, unit: .tablespoons, name: "tahini"),
+            Ingredient(amount: 1, unit: .tablespoons, name: "chili crisp"),
+            Ingredient(amount: 2, unit: .pieces, name: "spring onions"),
+            Ingredient(amount: 1, unit: .teaspoons, name: "sesame seeds"),
+            Ingredient(amount: 60, unit: .milliliters, name: "noodle water"),
         ],
         steps: [
             "Crisp the tofu. Pat dry and cube. Pan-fry in chili crisp for 6–8 min until golden.",
@@ -63,10 +63,10 @@ enum SampleData {
         tags: [.sweet, .quick, .vegetarian],
         nutritionPerServing: Nutrition(calories: 320, proteinGrams: 12, carbsGrams: 42, fatGrams: 11),
         ingredients: [
-            Ingredient(amount: 2, unit: "", name: "slices of sourdough"),
-            Ingredient(amount: 80, unit: "g", name: "ricotta"),
-            Ingredient(amount: 6, unit: "", name: "strawberries"),
-            Ingredient(amount: 1, unit: " tsp", name: "honey"),
+            Ingredient(amount: 2, unit: .pieces, name: "slices of sourdough"),
+            Ingredient(amount: 80, unit: .grams, name: "ricotta"),
+            Ingredient(amount: 6, unit: .pieces, name: "strawberries"),
+            Ingredient(amount: 1, unit: .teaspoons, name: "honey"),
         ],
         steps: [
             "Toast the bread until crisp at the edges.",
@@ -89,10 +89,10 @@ enum SampleData {
         tags: [.spicy, .dinner, .highProtein],
         nutritionPerServing: Nutrition(calories: 520, proteinGrams: 26, carbsGrams: 64, fatGrams: 18),
         ingredients: [
-            Ingredient(amount: 300, unit: "g", name: "cooked rice"),
-            Ingredient(amount: 200, unit: "g", name: "edamame"),
-            Ingredient(amount: 2, unit: "", name: "eggs"),
-            Ingredient(amount: 2, unit: " tbsp", name: "chili crisp"),
+            Ingredient(amount: 300, unit: .grams, name: "cooked rice"),
+            Ingredient(amount: 200, unit: .grams, name: "edamame"),
+            Ingredient(amount: 2, unit: .pieces, name: "eggs"),
+            Ingredient(amount: 2, unit: .tablespoons, name: "chili crisp"),
         ],
         steps: [
             "Warm the rice and edamame.",
@@ -115,9 +115,9 @@ enum SampleData {
         tags: [.vegetarian, .quick, .spicy],
         nutritionPerServing: Nutrition(calories: 467, proteinGrams: 21, carbsGrams: 66, fatGrams: 12),
         ingredients: [
-            Ingredient(amount: 200, unit: "g", name: "wheat noodles"),
-            Ingredient(amount: 2, unit: " tbsp", name: "gochujang"),
-            Ingredient(amount: 1, unit: "", name: "cucumber"),
+            Ingredient(amount: 200, unit: .grams, name: "wheat noodles"),
+            Ingredient(amount: 2, unit: .tablespoons, name: "gochujang"),
+            Ingredient(amount: 1, unit: .pieces, name: "cucumber"),
         ],
         steps: [
             "Cook the noodles and rinse under cold water.",
@@ -140,9 +140,9 @@ enum SampleData {
         tags: [.vegetarian, .quick, .highProtein],
         nutritionPerServing: Nutrition(calories: 460, proteinGrams: 20, carbsGrams: 58, fatGrams: 17),
         ingredients: [
-            Ingredient(amount: 200, unit: "g", name: "soba noodles"),
-            Ingredient(amount: 2, unit: " tbsp", name: "black sesame paste"),
-            Ingredient(amount: 150, unit: "g", name: "tofu"),
+            Ingredient(amount: 200, unit: .grams, name: "soba noodles"),
+            Ingredient(amount: 2, unit: .tablespoons, name: "black sesame paste"),
+            Ingredient(amount: 150, unit: .grams, name: "tofu"),
         ],
         steps: [
             "Cook the soba and rinse.",

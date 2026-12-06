@@ -8,14 +8,14 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage(AppStorageKey.isDarkModeEnabled) private var isDarkModeEnabled = false
-    @AppStorage(AppStorageKey.measurementUnit) private var measurementUnit = MeasurementUnit.metric
-    @AppStorage(AppStorageKey.defaultServings) private var defaultServings = 2
-    @AppStorage(AppStorageKey.dietaryPreference) private var dietaryPreference = DietaryPreference.vegetarian
-    @AppStorage(AppStorageKey.isNotifyingNewComments) private var isNotifyingNewComments = true
-    @AppStorage(AppStorageKey.isNotifyingLikes) private var isNotifyingLikes = true
-    @AppStorage(AppStorageKey.isNotifyingTonightsObsession) private var isNotifyingTonightsObsession = false
-    @AppStorage(AppStorageKey.isProfilePublic) private var isProfilePublic = true
+    @AppStorage(AppStorageKey.isDarkModeEnabled) private var isDarkModeEnabled = AppStorageDefault.isDarkModeEnabled
+    @AppStorage(AppStorageKey.measurementUnit) private var measurementUnit = AppStorageDefault.measurementUnit
+    @AppStorage(AppStorageKey.defaultServings) private var defaultServings = AppStorageDefault.defaultServings
+    @AppStorage(AppStorageKey.dietaryPreference) private var dietaryPreference = AppStorageDefault.dietaryPreference
+    @AppStorage(AppStorageKey.isNotifyingNewComments) private var isNotifyingNewComments = AppStorageDefault.isNotifyingNewComments
+    @AppStorage(AppStorageKey.isNotifyingLikes) private var isNotifyingLikes = AppStorageDefault.isNotifyingLikes
+    @AppStorage(AppStorageKey.isNotifyingTonightsObsession) private var isNotifyingTonightsObsession = AppStorageDefault.isNotifyingTonightsObsession
+    @AppStorage(AppStorageKey.isProfilePublic) private var isProfilePublic = AppStorageDefault.isProfilePublic
 
     @Environment(\.recipeService) private var recipeService
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +29,7 @@ struct SettingsView: View {
 
                 Section("Kitchen rules") {
                     Picker("Units", selection: $measurementUnit) {
-                        ForEach(MeasurementUnit.allCases, id: \.self) { unit in
+                        ForEach(MeasurementSystem.allCases, id: \.self) { unit in
                             Text(unit.title)
                         }
                     }
