@@ -29,6 +29,7 @@ import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { MAX_RECIPE_MEDIA, mediaUploadOptions } from "../common/image-upload";
+import { HOUR, RateLimit } from "../common/rate-limit";
 import { CleanupUploadsInterceptor } from "../media/cleanup-uploads.interceptor";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import { AddRecipeMediaDto } from "./dto/add-recipe-media.dto";
@@ -50,6 +51,7 @@ export class RecipesController {
   @ApiResponse({ status: 400, description: "Invalid input." })
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")
+  @RateLimit(30, HOUR)
   @UseInterceptors(
     FilesInterceptor("media", MAX_RECIPE_MEDIA, mediaUploadOptions),
     CleanupUploadsInterceptor,
@@ -115,6 +117,7 @@ export class RecipesController {
   @ApiResponse({ status: 201, description: "The updated recipe." })
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")
+  @RateLimit(60, HOUR)
   @UseInterceptors(
     FileFieldsInterceptor(
       [

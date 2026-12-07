@@ -26,6 +26,7 @@ import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { imageUploadOptions } from "../common/image-upload";
+import { HOUR, RateLimit } from "../common/rate-limit";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { ProfilesService } from "./profiles.service";
@@ -49,6 +50,7 @@ export class ProfilesController {
   @ApiResponse({ status: 409, description: "Handle already taken." })
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")
+  @RateLimit(30, HOUR)
   @UseInterceptors(FileInterceptor("avatar", imageUploadOptions))
   async updateMine(
     @CurrentUser() user: UserMetadata,

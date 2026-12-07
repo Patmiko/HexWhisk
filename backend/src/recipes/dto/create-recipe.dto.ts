@@ -23,6 +23,7 @@ import {
   toStringList,
   trimString,
 } from "../../common/transforms";
+import { IsOptionalNonNull } from "../../common/validators";
 import { IngredientInputDto } from "./ingredient-input.dto";
 
 /**
@@ -52,7 +53,7 @@ export class CreateRecipeDto {
   cookTimeMinutes: number;
 
   @ApiPropertyOptional({ enum: Difficulty, default: Difficulty.easy })
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsEnum(Difficulty)
   difficulty?: Difficulty;
 
@@ -62,7 +63,7 @@ export class CreateRecipeDto {
     description: "Array or comma-separated list, e.g. quick,dinner",
     example: ["vegetarian", "quick"],
   })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Transform(toStringList)
   @IsArray()
   @IsEnum(RecipeTag, { each: true })
@@ -99,7 +100,7 @@ export class CreateRecipeDto {
   steps: string[];
 
   @ApiPropertyOptional({ description: "Per serving", example: 480 })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -107,7 +108,7 @@ export class CreateRecipeDto {
   calories?: number;
 
   @ApiPropertyOptional({ description: "Per serving, grams", example: 24 })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -115,7 +116,7 @@ export class CreateRecipeDto {
   proteinGrams?: number;
 
   @ApiPropertyOptional({ description: "Per serving, grams", example: 60 })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -123,7 +124,7 @@ export class CreateRecipeDto {
   carbsGrams?: number;
 
   @ApiPropertyOptional({ description: "Per serving, grams", example: 16 })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Type(() => Number)
   @IsInt()
   @Min(0)

@@ -4,10 +4,11 @@ import { IsOptional, IsString, Matches, MaxLength, MinLength } from "class-valid
 import { ApiPropertyOptional } from "@nestjs/swagger";
 
 import { trimString } from "../../common/transforms";
+import { IsOptionalNonNull } from "../../common/validators";
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: "Mika Moon" })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Transform(trimString)
   @IsString()
   @MaxLength(40)
@@ -17,7 +18,7 @@ export class UpdateProfileDto {
     example: "mikamoon",
     description: "3-30 characters: lowercase letters, digits, dots and underscores",
   })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Transform(({ value }: { value: unknown }) =>
     typeof value === "string" ? value.trim().replace(/^@/u, "").toLowerCase() : value,
   )
@@ -30,13 +31,13 @@ export class UpdateProfileDto {
   handle?: string;
 
   @ApiPropertyOptional({ example: "Soft heart. Spicy recipes." })
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsString()
   @MaxLength(300)
   bio?: string;
 
   @ApiPropertyOptional({ example: "Tokyo, JP" })
-  @IsOptional()
+  @IsOptionalNonNull()
   @Transform(trimString)
   @IsString()
   @MaxLength(80)

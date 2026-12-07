@@ -1,25 +1,35 @@
-import { IsEmail, IsOptional, IsString } from "class-validator";
+import { Transform } from "class-transformer";
+import { IsEmail, IsString, MaxLength, MinLength } from "class-validator";
 
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
+import { normalizeEmail, trimString } from "../../common/transforms";
+import { IsOptionalNonNull } from "../../common/validators";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-rules";
 
 export class RegisterDto {
-  @ApiProperty()
+  @ApiProperty({ example: "mika@hexwhisk.app" })
+  @Transform(normalizeEmail)
   @IsEmail()
-  @IsString()
+  @MaxLength(254)
   email: string;
 
-  @ApiProperty()
+  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH })
   @IsString()
+  @MinLength(PASSWORD_MIN_LENGTH)
+  @MaxLength(PASSWORD_MAX_LENGTH)
   password: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ example: "Mika Moon" })
+  @IsOptionalNonNull()
+  @Transform(trimString)
   @IsString()
-  @IsOptional()
-  bio?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
+  @MaxLength(40)
   name?: string;
+
+  @ApiPropertyOptional({ example: "Soft heart. Spicy recipes." })
+  @IsOptionalNonNull()
+  @IsString()
+  @MaxLength(300)
+  bio?: string;
 }

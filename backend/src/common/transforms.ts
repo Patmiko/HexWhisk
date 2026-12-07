@@ -18,6 +18,11 @@ export function toStringList({ value }: TransformFnParams): unknown {
   return value;
 }
 
+/** Emails are matched case-insensitively: always store and look them up trimmed and lowercase. */
+export function normalizeEmail({ value }: TransformFnParams): unknown {
+  return typeof value === "string" ? value.trim().toLowerCase() : value;
+}
+
 export function trimString({ value }: TransformFnParams): unknown {
   return typeof value === "string" ? value.trim() : value;
 }

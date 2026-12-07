@@ -1,12 +1,12 @@
 import { UnauthorizedException } from "@nestjs/common";
 import type { ExecutionContext } from "@nestjs/common";
-import type { JwtService } from "@nestjs/jwt";
 
+import type { AuthTokenService } from "./auth-token.service";
 import { AuthGuard } from "./auth.guard";
 
 describe("AuthGuard", () => {
-  const jwtService = { verifyAsync: jest.fn() };
-  const guard = new AuthGuard(jwtService as unknown as JwtService);
+  const tokens = { authenticate: jest.fn() };
+  const guard = new AuthGuard(tokens as unknown as AuthTokenService);
 
   function contextFor(request: Record<string, unknown>): ExecutionContext {
     return {
@@ -19,24 +19,20 @@ describe("AuthGuard", () => {
   });
 
   it("puts the signed-in user on the request when the token is valid", async () => {
-    const payload = { id: "user-id", email: "mika@hexwhisk.app", role: "USER" };
-    jwtService.verifyAsync.mockResolvedValue(payload);
-    const request: Record<string, unknown> = {
-      headers: { authorization: "Bearer good-token" },
-    };
+    const user = { id: "user-id", email: "mika@hexwhisk.app", role: "USER" };
+    tokens.authenticate.mockResolvedValue(user);
+    const request: Record<string, unknown> = { headers: { authorization: "Bearer good-token" } };
 
     await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
-    expect(request.user).toEqual(payload);
-    expect(jwtService.verifyAsync).toHaveBeenCalledWith("good-token", {
-      secret: process.env.JWTSECRET,
-    });
+    expect(request.user).toEqual(user);
+    expect(tokens.authenticate).toHaveBeenCalledWith("good-token");
   });
 
   it("rejects a request without a token", async () => {
     await expect(guard.canActivate(contextFor({ headers: {} }))).rejects.toThrow(
       UnauthorizedException,
     );
-    expect(jwtService.verifyAsync).not.toHaveBeenCalled();
+    expect(tokens.authenticate).not.toHaveBeenCalled();
   });
 
   it("rejects other authorization schemes", async () => {
@@ -45,8 +41,8 @@ describe("AuthGuard", () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it("rejects an invalid or expired token", async () => {
-    jwtService.verifyAsync.mockRejectedValue(new Error("jwt expired"));
+  it("rejects a token the token service refuses", async () => {
+    tokens.authenticate.mockRejectedValue(new UnauthorizedException());
     await expect(
       guard.canActivate(contextFor({ headers: { authorization: "Bearer stale-token" } })),
     ).rejects.toThrow(UnauthorizedException);

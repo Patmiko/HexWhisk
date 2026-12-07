@@ -25,6 +25,7 @@ const prismaMock = {
   recipeLike: { upsert: jest.fn(), deleteMany: jest.fn(), count: jest.fn() },
   savedRecipe: { upsert: jest.fn(), deleteMany: jest.fn(), findMany: jest.fn() },
   $transaction: jest.fn(),
+  $queryRaw: jest.fn(),
 };
 
 const mediaMock = {
@@ -97,7 +98,9 @@ describe("RecipesService", () => {
     }).compile();
     service = module.get(RecipesService);
     prismaMock.recipe.findUnique.mockReset();
-    prismaMock.$transaction.mockResolvedValue([]);
+    prismaMock.$transaction.mockImplementation(async (work: (tx: typeof prismaMock) => unknown) =>
+      work(prismaMock),
+    );
     mediaMock.saveAllMedia.mockResolvedValue([]);
   });
 
@@ -371,11 +374,17 @@ describe("RecipesService", () => {
       prismaMock.recipeMedia.count.mockResolvedValue(2);
     });
 
-    it("adds a photo at the end of the gallery", async () => {
+    it("adds a photo at the end of the gallery while holding the recipe lock", async () => {
       mediaMock.mediaTypeOf.mockReturnValue("image");
       mediaMock.saveMedia.mockResolvedValue({ type: "image", url: "/media/recipes/new.jpg" });
 
       await service.addMedia("recipe-id", author, upload("image/jpeg"));
+
+      expect(prismaMock.$transaction).toHaveBeenCalled();
+      expect(prismaMock.$queryRaw).toHaveBeenCalled();
+      expect(prismaMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prismaMock.recipeMedia.create.mock.invocationCallOrder[0],
+      );
 
       expect(prismaMock.recipeMedia.create).toHaveBeenCalledWith({
         data: {
@@ -412,6 +421,18 @@ describe("RecipesService", () => {
 
     it("rejects a request without a file", async () => {
       await expect(service.addMedia("recipe-id", author)).rejects.toThrow(BadRequestException);
+    });
+
+    it("rejects the item and removes its file when another upload filled the gallery first", async () => {
+      mediaMock.mediaTypeOf.mockReturnValue("image");
+      mediaMock.saveMedia.mockResolvedValue({ type: "image", url: "/media/recipes/late.jpg" });
+      prismaMock.recipeMedia.count.mockResolvedValueOnce(9).mockResolvedValueOnce(10);
+
+      await expect(service.addMedia("recipe-id", author, upload("image/png"))).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prismaMock.recipeMedia.create).not.toHaveBeenCalled();
+      expect(mediaMock.deleteFiles).toHaveBeenCalledWith(["/media/recipes/late.jpg", null]);
     });
 
     it("rejects an 11th item", async () => {
@@ -460,6 +481,8 @@ describe("RecipesService", () => {
 
       await service.removeMedia("recipe-id", "m2", author);
 
+      expect(prismaMock.$queryRaw).toHaveBeenCalled();
+
       expect(prismaMock.recipeMedia.delete).toHaveBeenCalledWith({ where: { id: "m2" } });
       expect(prismaMock.recipeMedia.update).toHaveBeenCalledWith({
         where: { id: "m1" },
@@ -469,7 +492,6 @@ describe("RecipesService", () => {
         where: { id: "m3" },
         data: { position: 1 },
       });
-      expect(prismaMock.$transaction).toHaveBeenCalled();
       expect(mediaMock.deleteFiles).toHaveBeenCalledWith([
         "/media/recipes/v.mp4",
         "/media/recipes/t.jpg",
@@ -493,8 +515,9 @@ describe("RecipesService", () => {
       prismaMock.recipeMedia.findMany.mockResolvedValue([{ id: "m1" }, { id: "m2" }, { id: "m3" }]);
     });
 
-    it("stores the new order", async () => {
+    it("stores the new order while holding the recipe lock", async () => {
       await service.reorderMedia("recipe-id", ["m3", "m1", "m2"], author);
+      expect(prismaMock.$queryRaw).toHaveBeenCalled();
       expect(prismaMock.recipeMedia.update.mock.calls.map((call) => call[0])).toEqual([
         { where: { id: "m3" }, data: { position: 0 } },
         { where: { id: "m1" }, data: { position: 1 } },
@@ -510,7 +533,7 @@ describe("RecipesService", () => {
       await expect(service.reorderMedia("recipe-id", ids, author)).rejects.toThrow(
         BadRequestException,
       );
-      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+      expect(prismaMock.recipeMedia.update).not.toHaveBeenCalled();
     });
   });
 

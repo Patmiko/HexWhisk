@@ -169,6 +169,16 @@ describe("Profiles (e2e)", () => {
         .expect(400);
     });
   });
+  describe("null values", () => {
+    it.each([["handle"], ["name"], ["bio"], ["location"]])("rejects a null %s", async (field) => {
+      await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send({ [field]: null })
+        .expect(400);
+    });
+  });
+
   describe("sign-in required", () => {
     it("rejects editing a profile without a token", async () => {
       await request(app.getHttpServer()).patch("/profiles/me").send({ bio: "Hi" }).expect(401);

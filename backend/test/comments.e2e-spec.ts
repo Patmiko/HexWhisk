@@ -189,6 +189,14 @@ describe("Comments (e2e)", () => {
         .expect(400);
     });
 
+    it("rejects a null parent id", async () => {
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ text: "Hi", parentId: null })
+        .expect(400);
+    });
+
     it("rejects a bad parent id and comments that are too long", async () => {
       await request(app.getHttpServer())
         .post(`/recipes/${recipeId}/comments`)

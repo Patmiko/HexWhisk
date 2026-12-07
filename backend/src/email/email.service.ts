@@ -1,5 +1,5 @@
 import { MailerService } from '@nestjs-modules/mailer';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -45,8 +45,9 @@ export class EmailService {
     if (record !== null) {
       const diff = Date.now() - record.lastSentAt.getTime();
       if (diff < cooldownMinutes * 60_000) {
-        throw new BadRequestException(
-          `You can only request ${action} every ${String(cooldownMinutes)} minutes`
+        throw new HttpException(
+          `You can only request ${action} every ${String(cooldownMinutes)} minutes`,
+          HttpStatus.TOO_MANY_REQUESTS,
         );
       }
     }

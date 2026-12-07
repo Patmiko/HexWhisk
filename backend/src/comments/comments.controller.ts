@@ -26,6 +26,7 @@ import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { imageUploadOptions, MAX_COMMENT_IMAGES } from "../common/image-upload";
+import { MINUTE, RateLimit } from "../common/rate-limit";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import { CommentsService } from "./comments.service";
 import { CreateCommentDto } from "./dto/create-comment.dto";
@@ -55,6 +56,7 @@ export class CommentsController {
   @ApiResponse({ status: 201, description: "Comment created." })
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")
+  @RateLimit(30, 10 * MINUTE)
   @UseInterceptors(FilesInterceptor("images", MAX_COMMENT_IMAGES, imageUploadOptions))
   async create(
     @Param("recipeId", ParseUUIDPipe) recipeId: string,

@@ -6,6 +6,7 @@ import { ServeStaticModule } from "@nestjs/serve-static";
 
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { AuthTokenModule } from "./auth/auth-token.module";
 import { AuthModule } from "./auth/auth.module";
 import { CommentsModule } from "./comments/comments.module";
 import { MediaModule } from "./media/media.module";
@@ -17,6 +18,7 @@ import { UserModule } from "./user/user.module";
 @Module({
   imports: [
     PrismaModule,
+    AuthTokenModule,
     ScheduleModule.forRoot(),
     // Uploaded images live in <project>/media and are served at /media/...
     ServeStaticModule.forRoot({

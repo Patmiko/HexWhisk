@@ -571,6 +571,21 @@ describe("Recipes (e2e)", () => {
         .expect(400);
     });
 
+    it.each([
+      ["title", { title: null }],
+      ["servings", { servings: null }],
+      ["tags", { tags: null }],
+      ["ingredients", { ingredients: null }],
+      ["steps", { steps: null }],
+      ["difficulty", { difficulty: null }],
+    ])("rejects a null %s on edit", async (_field, body) => {
+      await request(app.getHttpServer())
+        .patch(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}`)
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send(body)
+        .expect(400);
+    });
+
     it("rejects an invalid difficulty on edit", async () => {
       await request(app.getHttpServer())
         .patch(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}`)

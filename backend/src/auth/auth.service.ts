@@ -1,74 +1,138 @@
+import type { User } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
 
-import { UserService } from "../user/user.service";
-import { LoginResponseDto } from "./dto/login-response.dto";
-import { RegisterResponseDto } from "./dto/register-response.dto";
-import { RegisterDto } from "./dto/register.dto";
-import { JwtService } from "@nestjs/jwt";
 import { EmailService } from "../email/email.service";
+import { UserService } from "../user/user.service";
+import { AuthTokenService } from "./auth-token.service";
+import type { LoginResponseDto } from "./dto/login-response.dto";
+import type { MessageResponseDto } from "./dto/message-response.dto";
+import type { RegisterDto } from "./dto/register.dto";
+
+export const VERIFICATION_SENT = "The verification email has been sent. Please check your mailbox.";
+export const VERIFICATION_RESENT = "If that account still needs verifying, a new link has been sent.";
+export const RESET_LINK_SENT = "If that email exists, a link has been sent.";
+export const EMAIL_VERIFIED = "Email verified successfully";
+export const PASSWORD_UPDATED = "Password updated successfully";
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly userService: UserService,
-    private jwtService: JwtService,
-    private mailservice: EmailService
+  private readonly logger = new Logger(AuthService.name);
+
+  constructor(
+    private readonly userService: UserService,
+    private readonly tokens: AuthTokenService,
+    private readonly mail: EmailService,
   ) {}
-
-  private static readonly EXPIRY_TIME_MS = Number.parseInt(
-    process.env.EXPIRY_TIME_MS ?? "3600000",
-  );
-
 
   async signIn(email: string, password: string): Promise<LoginResponseDto> {
     const user = await this.userService.findOne(email);
-    if (
-      user === null ||
-      !user.isEnabled ||
-      !(await bcrypt.compare(password, user.password).catch(() => false)) ||
-      !user.isVerified
-    ) {
-      throw new UnauthorizedException();
+    const passwordMatches =
+      user !== null && (await bcrypt.compare(password, user.password).catch(() => false));
+    if (user === null || !passwordMatches) {
+      throw new UnauthorizedException("Invalid email or password");
     }
-    const payload = { id: user.id, email: user.email, role: user.role };
-    return { access_token: await this.jwtService.signAsync(payload) };
-  }
-
-  async signUp(userData: RegisterDto): Promise<RegisterResponseDto> {
-    const checkExists = await this.userService.findOne(userData.email);
-    if (
-      !(checkExists === null))
-     {
-      throw new ConflictException("User with this email already exists");
+    if (!user.isEnabled) {
+      throw new ForbiddenException("This account is disabled");
     }
-
-    const user = await this.userService.createUser(
-      {email:userData.email,
-      password:userData.password,
-      bio:userData.bio ?? '',
-      name:userData.name ?? ''}
-    );
-    const token = this.jwtService.sign(
-      { sub: user.email, purpose: 'email-verify' },
-      { expiresIn: '1h' }
-    );
-
-    const verifyUrl = `${process.env.FRONTEND_URL}/auth/verify-email?token=${token}`
-
-    await this.mailservice.sendVerificationMail(user.email, verifyUrl)
-
-    const payload = {sub:user.email , username: user.email };
-    return { message: 'The verification email has been sent to the provided email. Please check you mailbox' };
+    if (!user.isVerified) {
+      throw new ForbiddenException("Verify your email before logging in");
+    }
+    return { access_token: await this.tokens.signAccess(user) };
   }
 
-  async markVerified(userEmail: string){
-    await this.userService.verifyUser(userEmail)
+  /**
+   * Registering again with an email that was never verified replaces that account's password
+   * and sends a new link, so a typo or a failed email never locks the address.
+   */
+  async signUp(dto: RegisterDto): Promise<MessageResponseDto> {
+    const existing = await this.userService.findOne(dto.email);
+    if (existing?.isVerified === true) {
+      throw new ConflictException("An account with this email already exists");
+    }
+    const user =
+      existing === null
+        ? await this.userService.createUser(dto)
+        : await this.userService.replaceUnverifiedAccount(existing.id, dto);
+    await this.sendVerification(user);
+    return { message: VERIFICATION_SENT };
   }
 
-  async changePassword(userEmail: string, newPassword:string){
-    await this.userService.changeUserPassword(userEmail,newPassword)
+  /** Always answers the same, so it can't be used to find out which emails have accounts. */
+  async resendVerification(email: string): Promise<MessageResponseDto> {
+    const user = await this.userService.findOne(email);
+    if (user !== null && !user.isVerified && user.isEnabled) {
+      try {
+        await this.sendVerification(user);
+      } catch (error) {
+        this.logger.warn(`Verification email to ${user.id} not sent: ${String(error)}`);
+      }
+    }
+    return { message: VERIFICATION_RESENT };
   }
 
-  
+  async verifyEmail(token: string): Promise<MessageResponseDto> {
+    const userId = await this.tokens.verifyEmailVerification(token);
+    if (!(await this.userService.markVerified(userId))) {
+      throw new BadRequestException("This link is invalid or has expired");
+    }
+    return { message: EMAIL_VERIFIED };
+  }
+
+  /** Always answers the same; the email is sent in the background so timing reveals nothing either. */
+  async forgotPassword(email: string): Promise<MessageResponseDto> {
+    const user = await this.userService.findOne(email);
+    if (user !== null) {
+      const token = await this.tokens.signPasswordReset(user);
+      const url = `${AuthService.frontendUrl()}/reset-password/${token}`;
+      void this.mail.sendPasswordResetMail(user.email, url).catch((error: unknown) => {
+        this.logger.warn(`Password reset email to ${user.id} not sent: ${String(error)}`);
+      });
+    }
+    return { message: RESET_LINK_SENT };
+  }
+
+  /**
+   * A reset link works once: changing the password raises the account's token version,
+   * which also logs out every device. Using the link proves the email, so it verifies the account too.
+   */
+  async resetPassword(token: string, newPassword: string): Promise<MessageResponseDto> {
+    const claims = await this.tokens.verifyPasswordReset(token);
+    const user = await this.userService.findById(claims.userId);
+    if (user === null || user.tokenVersion !== claims.tokenVersion) {
+      throw new BadRequestException("This link is invalid or has expired");
+    }
+    await this.userService.changePassword(user.id, newPassword);
+    return { message: PASSWORD_UPDATED };
+  }
+
+  private async sendVerification(user: Pick<User, "id" | "email">): Promise<void> {
+    const token = await this.tokens.signEmailVerification(user);
+    const url = `${AuthService.frontendUrl()}/auth/verify-email?token=${token}`;
+    try {
+      await this.mail.sendVerificationMail(user.email, url);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      this.logger.error(`Verification email to ${user.id} failed: ${String(error)}`);
+      throw new ServiceUnavailableException(
+        "We couldn't send the verification email. Try again in a moment.",
+      );
+    }
+  }
+
+  private static frontendUrl(): string {
+    return process.env.FRONTEND_URL ?? "http://localhost:3000";
+  }
 }

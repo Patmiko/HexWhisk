@@ -20,6 +20,7 @@ export function createEmailServiceMock() {
 export async function createTestApp(
   emailService: ReturnType<typeof createEmailServiceMock> = createEmailServiceMock(),
 ): Promise<INestApplication> {
+  process.env.RATE_LIMIT_DISABLED ??= "true";
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(EmailService)
     .useValue(emailService)

@@ -1,57 +1,78 @@
-import bcrypt from "bcrypt";
+import * as bcrypt from "bcrypt";
 
-import { ConflictException, UnauthorizedException } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
-import type { TestingModule } from "@nestjs/testing";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 
 import { EmailService } from "../email/email.service";
 import { UserService } from "../user/user.service";
-import { AuthService } from "./auth.service";
+import { AuthTokenService } from "./auth-token.service";
+import {
+  AuthService,
+  EMAIL_VERIFIED,
+  PASSWORD_UPDATED,
+  RESET_LINK_SENT,
+  VERIFICATION_RESENT,
+  VERIFICATION_SENT,
+} from "./auth.service";
 
-jest.mock("bcrypt", () => ({
-  compare: jest.fn(),
-}));
+jest.mock("bcrypt", () => ({ compare: jest.fn() }));
+
+const userService = {
+  findOne: jest.fn(),
+  findById: jest.fn(),
+  createUser: jest.fn(),
+  replaceUnverifiedAccount: jest.fn(),
+  markVerified: jest.fn(),
+  changePassword: jest.fn(),
+};
+const tokens = {
+  signAccess: jest.fn(),
+  signEmailVerification: jest.fn(),
+  signPasswordReset: jest.fn(),
+  verifyEmailVerification: jest.fn(),
+  verifyPasswordReset: jest.fn(),
+};
+const mail = {
+  sendVerificationMail: jest.fn(),
+  sendPasswordResetMail: jest.fn(),
+};
+
+const account = {
+  id: "user-id",
+  email: "mika@hexwhisk.app",
+  password: "hash",
+  role: "USER",
+  isEnabled: true,
+  isVerified: true,
+  tokenVersion: 2,
+};
 
 describe("AuthService", () => {
-  let authService: AuthService;
-  let userService: jest.Mocked<UserService>;
-  let jwtService: jest.Mocked<JwtService>;
-  let emailService: jest.Mocked<EmailService>;
+  let service: AuthService;
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    const module = await Test.createTestingModule({
       providers: [
         AuthService,
-        {
-          provide: UserService,
-          useValue: {
-            findOne: jest.fn(),
-            createUser: jest.fn(),
-            verifyUser: jest.fn(),
-            changeUserPassword: jest.fn(),
-          },
-        },
-        {
-          provide: JwtService,
-          useValue: {
-            sign: jest.fn(),
-            signAsync: jest.fn(),
-          },
-        },
-        {
-          provide: EmailService,
-          useValue: {
-            sendVerificationMail: jest.fn(),
-          },
-        },
+        { provide: UserService, useValue: userService },
+        { provide: AuthTokenService, useValue: tokens },
+        { provide: EmailService, useValue: mail },
       ],
     }).compile();
-
-    authService = module.get<AuthService>(AuthService);
-    userService = module.get(UserService);
-    jwtService = module.get(JwtService);
-    emailService = module.get(EmailService);
+    service = module.get(AuthService);
+    process.env.FRONTEND_URL = "https://hexwhisk.test";
+    tokens.signEmailVerification.mockResolvedValue("verify-token");
+    tokens.signPasswordReset.mockResolvedValue("reset-token");
+    mail.sendVerificationMail.mockResolvedValue(undefined);
+    mail.sendPasswordResetMail.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -59,157 +80,214 @@ describe("AuthService", () => {
   });
 
   describe("signIn", () => {
-    const email = "test@example.com";
-    const password = "password123";
-    const hashed = "hashed_pw";
-
-    it("should sign in successfully with valid credentials", async () => {
-      const user = {
-        id: "user-id",
-        email,
-        password: hashed,
-        isEnabled: true,
-        isVerified: true,
-        role: "USER",
-      };
-      userService.findOne.mockResolvedValue(user as any);
+    it("returns an access token for the right password", async () => {
+      userService.findOne.mockResolvedValue(account);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
-      jwtService.signAsync.mockResolvedValue("jwt_token" as never);
+      tokens.signAccess.mockResolvedValue("access-token");
 
-      const result = await authService.signIn(email, password);
-
-      expect(result).toEqual({ access_token: "jwt_token" });
-      expect(jwtService.signAsync).toHaveBeenCalledWith({
-        id: user.id,
-        email: user.email,
-        role: user.role,
+      await expect(service.signIn(account.email, "password")).resolves.toEqual({
+        access_token: "access-token",
       });
+      expect(tokens.signAccess).toHaveBeenCalledWith(account);
     });
 
-    it("should throw UnauthorizedException if user not found", async () => {
+    it("gives the same 401 for an unknown email and a wrong password", async () => {
       userService.findOne.mockResolvedValue(null);
-      await expect(authService.signIn(email, password)).rejects.toThrow(
-        UnauthorizedException,
+      await expect(service.signIn("nobody@hexwhisk.app", "password")).rejects.toThrow(
+        new UnauthorizedException("Invalid email or password"),
       );
-    });
 
-    it("should throw UnauthorizedException if user disabled", async () => {
-      userService.findOne.mockResolvedValue({
-        email,
-        password: hashed,
-        isEnabled: false,
-        isVerified: true,
-      } as any);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
-
-      await expect(authService.signIn(email, password)).rejects.toThrow(
-        UnauthorizedException,
-      );
-    });
-
-    it("should throw UnauthorizedException if password mismatch", async () => {
-      userService.findOne.mockResolvedValue({
-        email,
-        password: hashed,
-        isEnabled: true,
-        isVerified: true,
-      } as any);
+      userService.findOne.mockResolvedValue(account);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
-
-      await expect(authService.signIn(email, password)).rejects.toThrow(
-        UnauthorizedException,
+      await expect(service.signIn(account.email, "wrong")).rejects.toThrow(
+        new UnauthorizedException("Invalid email or password"),
       );
+      expect(tokens.signAccess).not.toHaveBeenCalled();
     });
 
-    it("should throw UnauthorizedException if user not verified", async () => {
-      userService.findOne.mockResolvedValue({
-        email,
-        password: hashed,
-        isEnabled: true,
-        isVerified: false,
-      } as any);
+    it("treats a broken password hash as a wrong password", async () => {
+      userService.findOne.mockResolvedValue(account);
+      (bcrypt.compare as jest.Mock).mockRejectedValue(new Error("invalid hash"));
+      await expect(service.signIn(account.email, "password")).rejects.toThrow(UnauthorizedException);
+    });
+
+    it("explains a disabled or unverified account only after the right password", async () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      await expect(authService.signIn(email, password)).rejects.toThrow(
-        UnauthorizedException,
+      userService.findOne.mockResolvedValue({ ...account, isEnabled: false });
+      await expect(service.signIn(account.email, "password")).rejects.toThrow(
+        new ForbiddenException("This account is disabled"),
+      );
+
+      userService.findOne.mockResolvedValue({ ...account, isVerified: false });
+      await expect(service.signIn(account.email, "password")).rejects.toThrow(
+        new ForbiddenException("Verify your email before logging in"),
       );
     });
   });
 
   describe("signUp", () => {
-    const registerDto = {
-      email: "newuser@example.com",
-      password: "secret",
-      bio: "hi",
-      name: "new user",
-    };
+    const dto = { email: "new@hexwhisk.app", password: "password", name: "New Cook" };
 
-    it("should throw ConflictException if user already exists", async () => {
-      userService.findOne.mockResolvedValue({
-        email: registerDto.email,
-      } as any);
-      await expect(authService.signUp(registerDto)).rejects.toThrow(
+    it("creates the account and emails a verification link", async () => {
+      userService.findOne.mockResolvedValue(null);
+      userService.createUser.mockResolvedValue({ id: "new-id", email: dto.email });
+
+      await expect(service.signUp(dto)).resolves.toEqual({ message: VERIFICATION_SENT });
+      expect(userService.createUser).toHaveBeenCalledWith(dto);
+      expect(mail.sendVerificationMail).toHaveBeenCalledWith(
+        dto.email,
+        "https://hexwhisk.test/auth/verify-email?token=verify-token",
+      );
+    });
+
+    it("rejects an email that already has a verified account", async () => {
+      userService.findOne.mockResolvedValue(account);
+      await expect(service.signUp({ ...dto, email: account.email })).rejects.toThrow(
         ConflictException,
       );
+      expect(mail.sendVerificationMail).not.toHaveBeenCalled();
     });
 
-    it("should create a new user, send email, and return success message", async () => {
-      userService.findOne.mockResolvedValue(null);
-      const createdUser = { email: registerDto.email };
-      userService.createUser.mockResolvedValue(createdUser as any);
-      jwtService.sign.mockReturnValue("token");
-      emailService.sendVerificationMail.mockResolvedValue(undefined);
+    it("takes over an unverified account and sends a new link", async () => {
+      userService.findOne.mockResolvedValue({ ...account, isVerified: false });
+      userService.replaceUnverifiedAccount.mockResolvedValue({ id: account.id, email: account.email });
 
-      process.env.FRONTEND_URL = "http://localhost:3000";
+      await service.signUp({ ...dto, email: account.email });
 
-      const result = await authService.signUp(registerDto);
-
-      expect(userService.createUser).toHaveBeenCalledWith({
-        email: registerDto.email,
-        password: registerDto.password,
-        bio: "hi",
-        name: "new user",
+      expect(userService.replaceUnverifiedAccount).toHaveBeenCalledWith(account.id, {
+        ...dto,
+        email: account.email,
       });
+      expect(userService.createUser).not.toHaveBeenCalled();
+      expect(mail.sendVerificationMail).toHaveBeenCalled();
+    });
 
-      expect(emailService.sendVerificationMail).toHaveBeenCalledWith(
-        registerDto.email,
-        "http://localhost:3000/auth/verify-email?token=token",
+    it("returns 503 when the email can't be sent", async () => {
+      userService.findOne.mockResolvedValue(null);
+      userService.createUser.mockResolvedValue({ id: "new-id", email: dto.email });
+      mail.sendVerificationMail.mockRejectedValue(new Error("SMTP down"));
+
+      await expect(service.signUp(dto)).rejects.toThrow(ServiceUnavailableException);
+    });
+
+    it("passes the email cooldown through", async () => {
+      userService.findOne.mockResolvedValue({ ...account, isVerified: false });
+      userService.replaceUnverifiedAccount.mockResolvedValue(account);
+      mail.sendVerificationMail.mockRejectedValue(
+        new HttpException("wait", HttpStatus.TOO_MANY_REQUESTS),
       );
 
-      expect(result).toEqual({
-        message:
-          "The verification email has been sent to the provided email. Please check you mailbox",
+      await expect(service.signUp({ ...dto, email: account.email })).rejects.toThrow(HttpException);
+    });
+  });
+
+  describe("resendVerification", () => {
+    it("sends a link to an unverified account", async () => {
+      userService.findOne.mockResolvedValue({ ...account, isVerified: false });
+      await expect(service.resendVerification(account.email)).resolves.toEqual({
+        message: VERIFICATION_RESENT,
+      });
+      expect(mail.sendVerificationMail).toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an unknown email", null],
+      ["a verified account", account],
+      ["a disabled account", { ...account, isVerified: false, isEnabled: false }],
+    ])("answers the same and sends nothing for %s", async (_case, stored) => {
+      userService.findOne.mockResolvedValue(stored);
+      await expect(service.resendVerification(account.email)).resolves.toEqual({
+        message: VERIFICATION_RESENT,
+      });
+      expect(mail.sendVerificationMail).not.toHaveBeenCalled();
+    });
+
+    it("hides mail errors and cooldowns", async () => {
+      userService.findOne.mockResolvedValue({ ...account, isVerified: false });
+      mail.sendVerificationMail.mockRejectedValue(new Error("SMTP down"));
+      await expect(service.resendVerification(account.email)).resolves.toEqual({
+        message: VERIFICATION_RESENT,
       });
     });
+  });
 
-    it("should handle missing optional fields gracefully", async () => {
-      const dto = { email: "x@y.com", password: "pw" };
+  describe("verifyEmail", () => {
+    it("marks the account from the token as verified", async () => {
+      tokens.verifyEmailVerification.mockResolvedValue("user-id");
+      userService.markVerified.mockResolvedValue(true);
+      await expect(service.verifyEmail("token")).resolves.toEqual({ message: EMAIL_VERIFIED });
+      expect(userService.markVerified).toHaveBeenCalledWith("user-id");
+    });
+
+    it("rejects a token for an account that no longer exists", async () => {
+      tokens.verifyEmailVerification.mockResolvedValue("gone");
+      userService.markVerified.mockResolvedValue(false);
+      await expect(service.verifyEmail("token")).rejects.toThrow(BadRequestException);
+    });
+
+    it("rejects an invalid token", async () => {
+      tokens.verifyEmailVerification.mockRejectedValue(new BadRequestException());
+      await expect(service.verifyEmail("bad")).rejects.toThrow(BadRequestException);
+      expect(userService.markVerified).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("forgotPassword", () => {
+    it("emails a reset link to an existing account", async () => {
+      userService.findOne.mockResolvedValue(account);
+      await expect(service.forgotPassword(account.email)).resolves.toEqual({
+        message: RESET_LINK_SENT,
+      });
+      expect(tokens.signPasswordReset).toHaveBeenCalledWith(account);
+      expect(mail.sendPasswordResetMail).toHaveBeenCalledWith(
+        account.email,
+        "https://hexwhisk.test/reset-password/reset-token",
+      );
+    });
+
+    it("answers the same for an unknown email", async () => {
       userService.findOne.mockResolvedValue(null);
-      const createdUser = { email: dto.email };
-      userService.createUser.mockResolvedValue(createdUser as any);
-      jwtService.sign.mockReturnValue("tkn");
-      emailService.sendVerificationMail.mockResolvedValue(undefined);
-      process.env.FRONTEND_URL = "https://testurl.com";
+      await expect(service.forgotPassword("nobody@hexwhisk.app")).resolves.toEqual({
+        message: RESET_LINK_SENT,
+      });
+      expect(mail.sendPasswordResetMail).not.toHaveBeenCalled();
+    });
 
-      const result = await authService.signUp(dto as any);
-      expect(result.message).toContain("verification email");
-      expect(emailService.sendVerificationMail).toHaveBeenCalled();
+    it("answers the same when sending fails", async () => {
+      userService.findOne.mockResolvedValue(account);
+      mail.sendPasswordResetMail.mockRejectedValue(new Error("SMTP down"));
+      await expect(service.forgotPassword(account.email)).resolves.toEqual({
+        message: RESET_LINK_SENT,
+      });
     });
   });
 
-  describe("markVerified", () => {
-    it("should call userService.verifyUser with correct email", async () => {
-      await authService.markVerified("user@example.com");
-      expect(userService.verifyUser).toHaveBeenCalledWith("user@example.com");
-    });
-  });
+  describe("resetPassword", () => {
+    it("changes the password when the token matches the account's version", async () => {
+      tokens.verifyPasswordReset.mockResolvedValue({ userId: account.id, tokenVersion: 2 });
+      userService.findById.mockResolvedValue(account);
 
-  describe("changePassword", () => {
-    it("should call userService.changeUserPassword correctly", async () => {
-      await authService.changePassword("user@example.com", "newpw");
-      expect(userService.changeUserPassword).toHaveBeenCalledWith(
-        "user@example.com",
-        "newpw",
+      await expect(service.resetPassword("token", "new-password")).resolves.toEqual({
+        message: PASSWORD_UPDATED,
+      });
+      expect(userService.changePassword).toHaveBeenCalledWith(account.id, "new-password");
+    });
+
+    it("rejects a link that was already used", async () => {
+      tokens.verifyPasswordReset.mockResolvedValue({ userId: account.id, tokenVersion: 1 });
+      userService.findById.mockResolvedValue(account);
+      await expect(service.resetPassword("token", "new-password")).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(userService.changePassword).not.toHaveBeenCalled();
+    });
+
+    it("rejects a link for an account that no longer exists", async () => {
+      tokens.verifyPasswordReset.mockResolvedValue({ userId: "gone", tokenVersion: 0 });
+      userService.findById.mockResolvedValue(null);
+      await expect(service.resetPassword("token", "new-password")).rejects.toThrow(
+        BadRequestException,
       );
     });
   });

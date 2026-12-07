@@ -91,7 +91,8 @@ Full details and a try-it-out UI are in Swagger at `/api`. Signed-in requests se
 | Method | Path | Auth | Used by |
 | --- | --- | --- | --- |
 | POST | /auth/register | - | Register |
-| POST | /auth/login | - | Login, returns access_token |
+| POST | /auth/login | - | Login, returns access_token (401 wrong email or password, 403 disabled or not verified) |
+| POST | /auth/resend-verification | - | Send a new verification link |
 | GET | /auth/verify-email?token= | - | Email link |
 | POST | /auth/forgot-password | - | Reset password |
 | POST | /auth/reset-password | - | Reset password |
@@ -126,7 +127,16 @@ Notes for the app:
 - A recipe has `media`: an ordered list of `{ id, type: "image" | "video", url, thumbnailUrl }`. `photoUrl` is the cover for cards: the first photo, or the first video's thumbnail.
 - Uploads: photos are PNG, JPEG, HEIC, WebP or GIF up to 10 MB; videos are MP4 or MOV up to 200 MB. Comments and avatars take photos only. Files are deleted when their recipe, comment or avatar is removed.
 - New accounts get a handle from their email (for example `mika.moon`), which they can change with `PATCH /profiles/me`.
-- Admin user management (`/user/...`) is unchanged from the original API.
+- Admin user management (`/user/...`): moderators and admins can disable normal users, only admins can disable moderators, nobody can disable an admin or themselves.
+
+## Security rules
+
+- Access tokens last 1 hour. Every request re-checks the account, so disabling a user or changing their role takes effect immediately. Changing the password (reset link) logs out every device.
+- Email links have their own token types: a verification or reset link can never be used as a login token, and a reset link works only once.
+- Passwords are 8 to 72 characters. Emails are matched case-insensitively.
+- Registering again with an email that was never verified replaces that account's password and sends a new link. `/auth/forgot-password` and `/auth/resend-verification` answer the same whether or not the email exists.
+- Rate limits per client IP: login 20 per 15 minutes; register 10, resend-verification 5, forgot-password 5 and reset-password 10 per hour; recipe creation 30 and gallery uploads 60 per hour; comments 30 per 10 minutes; profile edits 30 per hour. Over the limit the API answers 429 with `Retry-After`. Set `RATE_LIMIT_DISABLED=true` to turn them off (the e2e tests do, except `rate-limit.e2e-spec.ts`). Behind a reverse proxy, enable Express `trust proxy` so limits see the real client IP.
+- Fields can be left out of an update but not set to `null` (400). Database conflicts answer 409 (taken handle or email) or 404 (record just deleted) instead of 500.
 
 ## Tests
 

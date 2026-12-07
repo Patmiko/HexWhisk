@@ -1,9 +1,10 @@
 import { Role } from "@prisma/client";
 
 import {
+  BadRequestException,
   Body,
-  ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -21,9 +22,10 @@ import {
 } from "@nestjs/swagger";
 
 import { AuthGuard } from "../auth/auth.guard";
+import { CurrentUser } from "../auth/current-user.decorator";
 import { Roles } from "../auth/roles/role.decorator";
 import { RoleGuard } from "../auth/roles/role.guard";
-import { UserMetadata } from "./dto/user-metadata";
+import type { UserMetadata } from "./dto/user-metadata";
 import { UserUpdateResponseDto } from "./dto/user-update-response.dto";
 import { UserUpdateDto } from "./dto/user-update.dto";
 import { UserService } from "./user.service";
@@ -48,8 +50,8 @@ export class UserController {
     @Request() request: { user: UserMetadata },
     @Body() updateRequest: UserUpdateDto,
   ): Promise<UserUpdateResponseDto> {
-    if (updateRequest.newAboutMe === null && updateRequest.name === null) {
-      throw new Error("No fields to update");
+    if (updateRequest.newAboutMe === undefined && updateRequest.name === undefined) {
+      throw new BadRequestException("Send newAboutMe or name to update");
     }
 
     updateRequest.email ??= request.user.email;
@@ -58,7 +60,7 @@ export class UserController {
       request.user.role !== "ADMIN" &&
       updateRequest.email !== request.user.email
     ) {
-      throw new ConflictException("Cannot update another user's data");
+      throw new ForbiddenException("You can only update your own account");
     }
 
     const updatedUser = await this.userService.updateUserData(
@@ -83,11 +85,11 @@ export class UserController {
   })
   @ApiResponse({
     status: 400,
-    description: "Cannot disable an admin account",
+    description: "You can't disable your own account",
   })
   @ApiResponse({
     status: 403,
-    description: "Missing privileges",
+    description: "Missing privileges, the target is an admin, or a moderator targeting a moderator",
   })
   @ApiResponse({
     status: 404,
@@ -98,8 +100,8 @@ export class UserController {
   @UseGuards(AuthGuard, RoleGuard)
   @Roles(Role.ADMIN, Role.MODERATOR)
   @ApiBearerAuth("access-token")
-  async disableUser(@Param("email") email: string) {
-    return this.userService.disableUser(email);
+  async disableUser(@CurrentUser() actor: UserMetadata, @Param("email") email: string) {
+    await this.userService.disableUser(actor, email);
   }
 
   @ApiOperation({
@@ -123,7 +125,7 @@ export class UserController {
   @Roles(Role.ADMIN)
   @ApiBearerAuth("access-token")
   async enableUser(@Param("email") email: string) {
-    return this.userService.enableUser(email);
+    await this.userService.enableUser(email);
   }
 
   @ApiOperation({

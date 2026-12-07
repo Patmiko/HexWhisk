@@ -92,16 +92,21 @@ export class ProfilesService {
     const avatarUrl =
       avatar === undefined ? undefined : await this.media.saveImage("avatars", avatar);
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        name: dto.name,
-        handle: dto.handle,
-        bio: dto.bio,
-        location: dto.location,
-        avatarUrl,
-      },
-    });
+    try {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          name: dto.name,
+          handle: dto.handle,
+          bio: dto.bio,
+          location: dto.location,
+          avatarUrl,
+        },
+      });
+    } catch (error) {
+      await this.media.deleteFile(avatarUrl);
+      throw error;
+    }
     if (avatarUrl !== undefined) {
       await this.media.deleteFile(current.avatarUrl);
     }

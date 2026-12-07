@@ -1,178 +1,89 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Post,
-  Query,
-  Request,
-  UnauthorizedException,
-  UseGuards,
-} from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiTags,
-} from "@nestjs/swagger";
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from "@nestjs/common";
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 
-import { EmailService } from "../email/email.service";
-import { UserService } from "../user/user.service";
+import { HOUR, MINUTE, RateLimit } from "../common/rate-limit";
+import type { UserMetadata } from "../user/dto/user-metadata";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
+import { CurrentUser } from "./current-user.decorator";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto";
 import { LoginResponseDto } from "./dto/login-response.dto";
 import { LoginDto } from "./dto/login.dto";
-import { RegisterResponseDto } from "./dto/register-response.dto";
+import { MessageResponseDto } from "./dto/message-response.dto";
 import { RegisterDto } from "./dto/register.dto";
+import { ResendVerificationDto } from "./dto/resend-verification.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { VerifyEmailQueryDto } from "./dto/verify-email-query.dto";
 
 @Controller("auth")
 @ApiTags("auth")
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly userService: UserService,
-    private readonly jwt: JwtService,
-    private mailservice: EmailService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
-  @ApiOperation({
-    summary: "Log in with an existing account",
-  })
-  @ApiResponse({
-    status: 200,
-    description: "Logged in",
-  })
-  @ApiResponse({
-    status: 401,
-    description: "Invalid credentials or account disabled",
-  })
-  @HttpCode(HttpStatus.OK)
   @Post("login")
-  async signIn(@Body() signInDto: LoginDto): Promise<LoginResponseDto> {
-    return await this.authService.signIn(signInDto.email, signInDto.password);
+  @ApiOperation({ summary: "Log in and get an access token (valid 1 hour)" })
+  @ApiResponse({ status: 200, type: LoginResponseDto })
+  @ApiResponse({ status: 401, description: "Wrong email or password" })
+  @ApiResponse({ status: 403, description: "Account disabled or email not verified yet" })
+  @ApiResponse({ status: 429, description: "Too many attempts" })
+  @HttpCode(HttpStatus.OK)
+  @RateLimit(20, 15 * MINUTE)
+  async signIn(@Body() dto: LoginDto): Promise<LoginResponseDto> {
+    return this.authService.signIn(dto.email, dto.password);
   }
 
-  @ApiOperation({
-    summary: "Register a new user account",
-  })
-  @ApiResponse({
-    status: 201,
-    description: "Account created",
-  })
-  @ApiResponse({
-    status: 409,
-    description: "User with the given email already exists",
-  })
-  @ApiResponse({
-    status: 400,
-    description: "Invalid request data",
-  })
-  @ApiResponse({
-    status: 500,
-    description: "Internal server error",
-  })
-  @HttpCode(HttpStatus.CREATED)
   @Post("register")
-  async signUp(@Body() signUpDto: RegisterDto): Promise<RegisterResponseDto> {
-    return await this.authService.signUp({
-      email: signUpDto.email,
-      password: signUpDto.password,
-    });
+  @ApiOperation({ summary: "Create an account and send the verification email" })
+  @ApiResponse({ status: 201, type: MessageResponseDto })
+  @ApiResponse({ status: 409, description: "A verified account with this email exists" })
+  @ApiResponse({ status: 503, description: "The verification email could not be sent" })
+  @RateLimit(10, HOUR)
+  async signUp(@Body() dto: RegisterDto): Promise<MessageResponseDto> {
+    return this.authService.signUp(dto);
   }
 
-  @ApiOperation({
-    summary: "Get logged in user",
-  })
-  @ApiResponse({
-    status: 200,
-    description: "Get a profile of currently logged in user",
-  })
-  @UseGuards(AuthGuard)
-  @Get("profile")
-  @ApiBearerAuth("access-token")
-  getProfile(@Request() request) {
-    if (request.user === null || request.user === undefined) {
-      throw new UnauthorizedException("You need to be logged in for that");
-    }
-    return request.user;
+  @Post("resend-verification")
+  @ApiOperation({ summary: "Send a new verification link" })
+  @ApiResponse({ status: 200, type: MessageResponseDto })
+  @HttpCode(HttpStatus.OK)
+  @RateLimit(5, HOUR)
+  async resendVerification(@Body() dto: ResendVerificationDto): Promise<MessageResponseDto> {
+    return this.authService.resendVerification(dto.email);
   }
 
-  @ApiOperation({
-    summary: "Verify email",
-  })
-  @ApiResponse({
-    status: 200,
-    description: "Verify email with token sent to the user email",
-  })
   @Get("verify-email")
-  async verify(@Query("token") token: string) {
-    try {
-      const payload = this.jwt.verify(token);
-      if (payload.purpose !== "email-verify") {
-        throw new BadRequestException("Invalid token");
-      }
-      await this.authService.markVerified(payload.sub);
-      return { message: "Email verified successfully" };
-    } catch {
-      throw new BadRequestException("Invalid or expired token");
-    }
+  @ApiOperation({ summary: "Verify an email with the token from the link" })
+  @ApiResponse({ status: 200, type: MessageResponseDto })
+  @ApiResponse({ status: 400, description: "Invalid or expired link" })
+  @RateLimit(30, HOUR)
+  async verify(@Query() query: VerifyEmailQueryDto): Promise<MessageResponseDto> {
+    return this.authService.verifyEmail(query.token);
   }
 
-  @ApiOperation({
-    summary: "Reset password",
-  })
-  @ApiResponse({
-    status: 200,
-    description: "Reset password with token sent to the user email",
-  })
-  @HttpCode(HttpStatus.OK)
-  @Post("reset-password")
-  async reset(@Body() dto: ResetPasswordDto) {
-    try {
-      const payload = this.jwt.verify(dto.token);
-      if (payload.purpose !== "reset-password") {
-        throw new Error();
-      }
-
-      await this.authService.changePassword(payload.sub, dto.newPassword);
-
-      return { message: "Password updated successfully" };
-    } catch {
-      throw new BadRequestException("Invalid or expired token");
-    }
-  }
-
-  @ApiOperation({
-    summary: "forgot password",
-  })
-  @ApiResponse({
-    status: 200,
-    description:
-      "Send a link to the provided email in order to reset the account password",
-  })
-  @HttpCode(HttpStatus.OK)
   @Post("forgot-password")
-  async forgot(@Body() body: ForgotPasswordDto) {
-    const { email } = body;
-    const user = await this.userService.findOne(email);
-    if (!user) {
-      return { message: "link has been sent" };
-    }
+  @ApiOperation({ summary: "Email a password reset link (same answer whether the email exists or not)" })
+  @ApiResponse({ status: 200, type: MessageResponseDto })
+  @HttpCode(HttpStatus.OK)
+  @RateLimit(5, HOUR)
+  async forgot(@Body() dto: ForgotPasswordDto): Promise<MessageResponseDto> {
+    return this.authService.forgotPassword(dto.email);
+  }
 
-    const token = this.jwt.sign(
-      { sub: user.email, purpose: "reset-password" },
-      { expiresIn: "15m" },
-    );
+  @Post("reset-password")
+  @ApiOperation({ summary: "Set a new password with the token from the reset link; logs out every device" })
+  @ApiResponse({ status: 200, type: MessageResponseDto })
+  @ApiResponse({ status: 400, description: "Invalid, expired or already used link" })
+  @HttpCode(HttpStatus.OK)
+  @RateLimit(10, HOUR)
+  async reset(@Body() dto: ResetPasswordDto): Promise<MessageResponseDto> {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
+  }
 
-    const url = `${process.env.FRONTEND_URL}/reset-password/${token}`;
-
-    await this.mailservice.sendPasswordResetMail(user.email, url);
-
-    return { message: "If that email exists, a link has been sent" };
+  @Get("profile")
+  @ApiOperation({ summary: "The signed-in user's id, email and role" })
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth("access-token")
+  getProfile(@CurrentUser() user: UserMetadata): UserMetadata {
+    return user;
   }
 }

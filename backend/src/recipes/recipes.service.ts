@@ -185,8 +185,7 @@ export class RecipesService {
     if (thumbnail !== undefined && this.media.mediaTypeOf(file) !== "video") {
       throw new BadRequestException("Only videos can have a thumbnail");
     }
-    const count = await this.prisma.recipeMedia.count({ where: { recipeId } });
-    if (count >= MAX_RECIPE_MEDIA) {
+    if ((await this.prisma.recipeMedia.count({ where: { recipeId } })) >= MAX_RECIPE_MEDIA) {
       throw new BadRequestException(TOO_MANY_MEDIA);
     }
 
@@ -196,8 +195,15 @@ export class RecipesService {
       if (thumbnail !== undefined) {
         thumbnailUrl = await this.media.saveImage("recipes", thumbnail);
       }
-      await this.prisma.recipeMedia.create({
-        data: { recipeId, type: stored.type, url: stored.url, thumbnailUrl, position: count },
+      await this.prisma.$transaction(async (tx) => {
+        await RecipesService.lockRecipe(tx, recipeId);
+        const position = await tx.recipeMedia.count({ where: { recipeId } });
+        if (position >= MAX_RECIPE_MEDIA) {
+          throw new BadRequestException(TOO_MANY_MEDIA);
+        }
+        await tx.recipeMedia.create({
+          data: { recipeId, type: stored.type, url: stored.url, thumbnailUrl, position },
+        });
       });
     } catch (error) {
       await this.media.deleteFiles([stored.url, thumbnailUrl]);
@@ -213,23 +219,25 @@ export class RecipesService {
   ): Promise<RecipeResponse> {
     const recipe = await this.findOwnerOrFail(recipeId);
     assertCanModify(user, recipe.authorId, "recipes");
-    const item = await this.prisma.recipeMedia.findFirst({ where: { id: mediaId, recipeId } });
-    if (item === null) {
-      throw new NotFoundException(`Media ${mediaId} not found on recipe ${recipeId}`);
-    }
 
-    const remaining = await this.prisma.recipeMedia.findMany({
-      where: { recipeId, id: { not: mediaId } },
-      orderBy: { position: "asc" },
-      select: { id: true },
+    const removed = await this.prisma.$transaction(async (tx) => {
+      await RecipesService.lockRecipe(tx, recipeId);
+      const item = await tx.recipeMedia.findFirst({ where: { id: mediaId, recipeId } });
+      if (item === null) {
+        throw new NotFoundException(`Media ${mediaId} not found on recipe ${recipeId}`);
+      }
+      await tx.recipeMedia.delete({ where: { id: mediaId } });
+      const remaining = await tx.recipeMedia.findMany({
+        where: { recipeId },
+        orderBy: { position: "asc" },
+        select: { id: true },
+      });
+      for (const [position, other] of remaining.entries()) {
+        await tx.recipeMedia.update({ where: { id: other.id }, data: { position } });
+      }
+      return item;
     });
-    await this.prisma.$transaction([
-      this.prisma.recipeMedia.delete({ where: { id: mediaId } }),
-      ...remaining.map((other, position) =>
-        this.prisma.recipeMedia.update({ where: { id: other.id }, data: { position } }),
-      ),
-    ]);
-    await this.media.deleteFiles([item.url, item.thumbnailUrl]);
+    await this.media.deleteFiles([removed.url, removed.thumbnailUrl]);
     return this.findOne(recipeId, user.id);
   }
 
@@ -242,24 +250,24 @@ export class RecipesService {
     const recipe = await this.findOwnerOrFail(recipeId);
     assertCanModify(user, recipe.authorId, "recipes");
 
-    const current = await this.prisma.recipeMedia.findMany({
-      where: { recipeId },
-      select: { id: true },
+    await this.prisma.$transaction(async (tx) => {
+      await RecipesService.lockRecipe(tx, recipeId);
+      const current = await tx.recipeMedia.findMany({
+        where: { recipeId },
+        select: { id: true },
+      });
+      const currentIds = new Set(current.map((item) => item.id));
+      const isSameSet =
+        mediaIds.length === currentIds.size &&
+        new Set(mediaIds).size === mediaIds.length &&
+        mediaIds.every((id) => currentIds.has(id));
+      if (!isSameSet) {
+        throw new BadRequestException("List every photo and video of the recipe exactly once");
+      }
+      for (const [position, id] of mediaIds.entries()) {
+        await tx.recipeMedia.update({ where: { id }, data: { position } });
+      }
     });
-    const currentIds = new Set(current.map((item) => item.id));
-    const isSameSet =
-      mediaIds.length === currentIds.size &&
-      new Set(mediaIds).size === mediaIds.length &&
-      mediaIds.every((id) => currentIds.has(id));
-    if (!isSameSet) {
-      throw new BadRequestException("List every photo and video of the recipe exactly once");
-    }
-
-    await this.prisma.$transaction(
-      mediaIds.map((id, position) =>
-        this.prisma.recipeMedia.update({ where: { id }, data: { position } }),
-      ),
-    );
     return this.findOne(recipeId, user.id);
   }
 
@@ -314,6 +322,11 @@ export class RecipesService {
       throw new NotFoundException(`Recipe ${id} not found`);
     }
     return recipe;
+  }
+
+  /** Gallery changes on one recipe run one at a time, so the 10-item limit and positions stay correct. */
+  private static async lockRecipe(tx: Prisma.TransactionClient, recipeId: string): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "Recipe" WHERE "id" = ${recipeId} FOR UPDATE`;
   }
 
   private async likeCount(recipeId: string): Promise<number> {

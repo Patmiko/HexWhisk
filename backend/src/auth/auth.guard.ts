@@ -1,41 +1,23 @@
-import { Request } from "express";
+import type { Request } from "express";
 
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from "@nestjs/common";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
 
-import { RequestWithUser } from "./dto/request-with-user.dto";
-import { JwtService } from "@nestjs/jwt";
+import { AuthTokenService, bearerToken } from "./auth-token.service";
+import type { RequestWithUser } from "./dto/request-with-user.dto";
 
+/** Requires a valid access token for an enabled, verified account. */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(private readonly tokens: AuthTokenService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request : RequestWithUser = context.switchToHttp().getRequest();
-    const token = this.extractTokenFromHeader(request);
+    const request = context.switchToHttp().getRequest<Request & RequestWithUser>();
+    const token = bearerToken(request.headers.authorization);
     if (token === undefined) {
       throw new UnauthorizedException();
     }
-    try {
-      const payload = await this.jwtService.verifyAsync(
-        token,
-        {
-          secret: process.env.JWTSECRET
-        }
-      );
-      request.user = payload;
-    } catch {
-      throw new UnauthorizedException();
-    }
+    request.user = await this.tokens.authenticate(token);
     return true;
-  }
-
-  private extractTokenFromHeader(request: Request): string | undefined {
-    const [type, token] = request.headers.authorization?.split(' ') ?? [];
-    return type === 'Bearer' ? token : undefined;
   }
 }
