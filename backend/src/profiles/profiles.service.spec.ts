@@ -11,7 +11,7 @@ const prismaMock = {
   recipeLike: { findMany: jest.fn() },
   comment: { findMany: jest.fn() },
 };
-const mediaMock = { saveImage: jest.fn(), deleteImage: jest.fn() };
+const mediaMock = { saveImage: jest.fn(), deleteFile: jest.fn() };
 
 const mikaRow = {
   id: "mika-id",
@@ -102,7 +102,39 @@ describe("ProfilesService", () => {
         bio: "New bio",
         avatarUrl: "/media/avatars/new.png",
       });
-      expect(mediaMock.deleteImage).toHaveBeenCalledWith("/media/avatars/old.png");
+      expect(mediaMock.deleteFile).toHaveBeenCalledWith("/media/avatars/old.png");
+    });
+  });
+
+  describe("removeAvatar", () => {
+    it("clears the avatar and deletes the file", async () => {
+      prismaMock.user.findUnique
+        .mockResolvedValueOnce({ avatarUrl: "/media/avatars/old.png" })
+        .mockResolvedValueOnce(mikaRow);
+
+      await service.removeAvatar("mika-id");
+
+      expect(prismaMock.user.update).toHaveBeenCalledWith({
+        where: { id: "mika-id" },
+        data: { avatarUrl: null },
+      });
+      expect(mediaMock.deleteFile).toHaveBeenCalledWith("/media/avatars/old.png");
+    });
+
+    it("does nothing when there is no avatar", async () => {
+      prismaMock.user.findUnique
+        .mockResolvedValueOnce({ avatarUrl: null })
+        .mockResolvedValueOnce(mikaRow);
+
+      await service.removeAvatar("mika-id");
+
+      expect(prismaMock.user.update).not.toHaveBeenCalled();
+      expect(mediaMock.deleteFile).not.toHaveBeenCalled();
+    });
+
+    it("throws for a missing user", async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce(null);
+      await expect(service.removeAvatar("gone")).rejects.toThrow(NotFoundException);
     });
   });
 

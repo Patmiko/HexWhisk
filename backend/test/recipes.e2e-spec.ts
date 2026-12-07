@@ -5,7 +5,7 @@ import request from "supertest";
 import type { INestApplication } from "@nestjs/common";
 
 import { cleanDatabase } from "./clean-database";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, expectUploadRejected, loginAs } from "./helpers";
 import { SAMPLE_RECIPE_IDS, SAMPLE_USERS, seedDatabase } from "./seed-database";
 
 jest.setTimeout(20_000);
@@ -113,7 +113,7 @@ describe("Recipes (e2e)", () => {
       await request(app.getHttpServer()).post("/recipes").send({}).expect(401);
     });
 
-    it("creates a recipe from the share form with a photo", async () => {
+    it("creates a recipe from the share form with a photo and a video", async () => {
       const res = await request(app.getHttpServer())
         .post("/recipes")
         .set("Authorization", `Bearer ${lunaToken}`)
@@ -121,10 +121,20 @@ describe("Recipes (e2e)", () => {
         .field("servings", "2")
         .field("cookTimeMinutes", "10")
         .field("tags", "vegetarian,quick")
-        .field("ingredientsText", "2 cucumbers\n1 tbsp sesame oil\n1/2 tsp salt\nchili flakes to taste")
-        .field("preparationText", "1. Smash the cucumbers.\n2. Toss with oil and salt.")
+        .field(
+          "ingredients",
+          JSON.stringify([
+            { amount: 2, unit: null, name: "cucumbers" },
+            { amount: 1, unit: "tbsp", name: "sesame oil" },
+            { amount: 0.5, unit: "tsp", name: "salt" },
+            { amount: 1, unit: "pinch", name: "sugar" },
+            { amount: null, unit: null, name: "chili flakes to taste" },
+          ]),
+        )
+        .field("steps", JSON.stringify(["Smash the cucumbers.", "Toss with oil and salt."]))
         .field("calories", "90")
-        .attach("photo", path.join(__dirname, "media", "test-image.png"))
+        .attach("media", path.join(__dirname, "media", "test-image.png"))
+        .attach("media", Buffer.from("fake video"), "clip.mp4")
         .expect(201);
 
       createdId = res.body.id;
@@ -136,21 +146,37 @@ describe("Recipes (e2e)", () => {
         steps: ["Smash the cucumbers.", "Toss with oil and salt."],
         nutritionPerServing: { calories: 90, proteinGrams: 0, carbsGrams: 0, fatGrams: 0 },
         ingredients: [
-          { amount: 2, unit: "piece", name: "cucumbers" },
+          { amount: 2, unit: null, name: "cucumbers" },
           { amount: 1, unit: "tbsp", name: "sesame oil" },
           { amount: 0.5, unit: "tsp", name: "salt" },
-          { amount: null, unit: "piece", name: "chili flakes to taste" },
+          { amount: 1, unit: "pinch", name: "sugar" },
+          { amount: null, unit: null, name: "chili flakes to taste" },
         ],
         likeCount: 0,
       });
       expect(res.body.photoUrl).toMatch(/^\/media\/recipes\/.+\.png$/u);
+      expect(res.body.media).toEqual([
+        { id: expect.any(String), type: "image", url: res.body.photoUrl, thumbnailUrl: null },
+        {
+          id: expect.any(String),
+          type: "video",
+          url: expect.stringMatching(/^\/media\/recipes\/.+\.mp4$/u),
+          thumbnailUrl: null,
+        },
+      ]);
     });
 
     it("validates the form", async () => {
       await request(app.getHttpServer())
         .post("/recipes")
         .set("Authorization", `Bearer ${lunaToken}`)
-        .send({ title: "", servings: 0, cookTimeMinutes: 5, ingredientsText: "x", preparationText: "y" })
+        .send({
+          title: "",
+          servings: 0,
+          cookTimeMinutes: 5,
+          ingredients: [{ amount: 1, unit: null, name: "x" }],
+          steps: ["y"],
+        })
         .expect(400);
     });
   });
@@ -284,18 +310,24 @@ describe("Recipes (e2e)", () => {
           title: "Soft eggs",
           servings: 1,
           cookTimeMinutes: 6,
-          ingredientsText: "2 eggs",
-          preparationText: "Boil.",
+          ingredients: [{ amount: 2, unit: null, name: "eggs" }],
+          steps: ["Boil."],
         })
         .expect(201);
 
       const edited = await request(app.getHttpServer())
         .patch(`/recipes/${created.body.id}`)
         .set("Authorization", `Bearer ${lunaToken}`)
-        .send({ ingredientsText: "3 eggs\n1 tsp salt", preparationText: "1. Whisk.\n2. Fry." })
+        .send({
+          ingredients: [
+            { amount: 3, unit: null, name: "eggs" },
+            { amount: 1, unit: "tsp", name: "salt" },
+          ],
+          steps: ["Whisk.", "Fry."],
+        })
         .expect(200);
       expect(edited.body.ingredients).toEqual([
-        { amount: 3, unit: "piece", name: "eggs" },
+        { amount: 3, unit: null, name: "eggs" },
         { amount: 1, unit: "tsp", name: "salt" },
       ]);
       expect(edited.body.steps).toEqual(["Whisk.", "Fry."]);
@@ -307,58 +339,203 @@ describe("Recipes (e2e)", () => {
       await request(app.getHttpServer()).get(`/recipes/${created.body.id}`).expect(404);
     });
 
-    it("stores the photo file, replaces it on edit and removes it on delete", async () => {
-      const created = await request(app.getHttpServer())
+    const createWithPhoto = async (title: string) =>
+      request(app.getHttpServer())
         .post("/recipes")
         .set("Authorization", `Bearer ${lunaToken}`)
-        .field("title", "Photo test")
+        .field("title", title)
         .field("servings", "1")
         .field("cookTimeMinutes", "5")
-        .field("ingredientsText", "1 egg")
-        .field("preparationText", "Cook.")
-        .attach("photo", testImage)
+        .field("ingredients", JSON.stringify([{ amount: 1, unit: null, name: "egg" }]))
+        .field("steps", JSON.stringify(["Cook."]))
+        .attach("media", testImage)
         .expect(201);
-      const firstUrl: string = created.body.photoUrl;
-      expect(fs.existsSync(fileOf(firstUrl))).toBe(true);
 
-      const edited = await request(app.getHttpServer())
-        .patch(`/recipes/${created.body.id}`)
+    it("manages the gallery: add a video with a thumbnail, reorder, remove, delete", async () => {
+      const created = await createWithPhoto("Gallery test");
+      const recipeId: string = created.body.id;
+      const photo = created.body.media[0];
+      expect(fs.existsSync(fileOf(photo.url))).toBe(true);
+
+      const added = await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/media`)
         .set("Authorization", `Bearer ${lunaToken}`)
-        .attach("photo", testImage)
+        .attach("file", Buffer.from("fake video"), "clip.mov")
+        .attach("thumbnail", testImage)
+        .expect(201);
+      expect(added.body.media).toHaveLength(2);
+      const video = added.body.media[1];
+      expect(video).toMatchObject({
+        type: "video",
+        url: expect.stringMatching(/\.mov$/u),
+        thumbnailUrl: expect.stringMatching(/\.png$/u),
+      });
+      expect(added.body.photoUrl).toBe(photo.url);
+      expect(fs.existsSync(fileOf(video.url))).toBe(true);
+      expect(fs.existsSync(fileOf(video.thumbnailUrl))).toBe(true);
+
+      const reordered = await request(app.getHttpServer())
+        .patch(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ mediaIds: [video.id, photo.id] })
         .expect(200);
-      const secondUrl: string = edited.body.photoUrl;
-      expect(secondUrl).not.toBe(firstUrl);
-      expect(fs.existsSync(fileOf(firstUrl))).toBe(false);
-      expect(fs.existsSync(fileOf(secondUrl))).toBe(true);
+      expect(reordered.body.media.map((item: { id: string }) => item.id)).toEqual([video.id, photo.id]);
+      expect(reordered.body.photoUrl).toBe(video.thumbnailUrl);
 
       await request(app.getHttpServer())
-        .delete(`/recipes/${created.body.id}`)
+        .patch(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ mediaIds: [video.id] })
+        .expect(400);
+
+      const removed = await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}/media/${photo.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(200);
+      expect(removed.body.media).toEqual([video]);
+      expect(fs.existsSync(fileOf(photo.url))).toBe(false);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}`)
         .set("Authorization", `Bearer ${lunaToken}`)
         .expect(204);
-      expect(fs.existsSync(fileOf(secondUrl))).toBe(false);
+      expect(fs.existsSync(fileOf(video.url))).toBe(false);
+      expect(fs.existsSync(fileOf(video.thumbnailUrl))).toBe(false);
     });
 
-    it("rejects a photo that is not an image", async () => {
+    it("only lets the author or staff change the gallery", async () => {
+      const created = await createWithPhoto("Not yours");
+      const recipeId: string = created.body.id;
+      const photoId: string = created.body.media[0].id;
+
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .attach("file", testImage)
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}/media/${photoId}`)
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .expect(403);
+      await request(app.getHttpServer()).post(`/recipes/${recipeId}/media`).expect(401);
+
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${moderatorToken}`)
+        .attach("file", testImage)
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+    });
+
+    it("validates gallery requests", async () => {
+      const created = await createWithPhoto("Validation test");
+      const recipeId: string = created.body.id;
+
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("caption", "no file")
+        .expect(400);
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/media`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("file", testImage)
+        .attach("thumbnail", testImage)
+        .expect(400);
+      await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}/media/${missingId}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(404);
+      await request(app.getHttpServer())
+        .post(`/recipes/${missingId}/media`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("file", testImage)
+        .expect(404);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${recipeId}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+    });
+
+    it("rejects a file that is not a photo or video", async () => {
       await request(app.getHttpServer())
         .post("/recipes")
         .set("Authorization", `Bearer ${lunaToken}`)
-        .field("title", "Bad photo")
+        .field("title", "Bad file")
         .field("servings", "1")
         .field("cookTimeMinutes", "5")
-        .field("ingredientsText", "1 egg")
-        .field("preparationText", "Cook.")
-        .attach("photo", Buffer.from("not an image"), "notes.txt")
+        .field("ingredients", JSON.stringify([{ amount: 1, unit: null, name: "egg" }]))
+        .field("steps", JSON.stringify(["Cook."]))
+        .attach("media", Buffer.from("not an image"), "notes.txt")
         .expect(400);
     });
+
+    it("rejects more than 10 files", async () => {
+      let upload = request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("title", "Too many photos")
+        .field("servings", "1")
+        .field("cookTimeMinutes", "5")
+        .field("ingredients", JSON.stringify([{ amount: 1, unit: null, name: "egg" }]))
+        .field("steps", JSON.stringify(["Cook."]));
+      for (let index = 0; index < 11; index++) {
+        upload = upload.attach("media", testImage);
+      }
+      await expectUploadRejected(upload, 400);
+    });
   });
+
   describe("form validation", () => {
     const validRecipe = {
       title: "Plain rice",
       servings: 2,
       cookTimeMinutes: 15,
-      ingredientsText: "200 g rice",
-      preparationText: "Cook the rice.",
+      ingredients: [{ amount: 200, unit: "g", name: "rice" }],
+      steps: ["Cook the rice."],
     };
+
+    it("stores any unit as written, and no unit for countable items", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({
+          ...validRecipe,
+          ingredients: [
+            { amount: 1, unit: "heaped tablespoon", name: "sugar" },
+            { amount: 3, unit: null, name: "eggs" },
+            { amount: null, unit: null, name: "salt to taste" },
+          ],
+        })
+        .expect(201);
+      expect(res.body.ingredients).toEqual([
+        { amount: 1, unit: "heaped tablespoon", name: "sugar" },
+        { amount: 3, unit: null, name: "eggs" },
+        { amount: null, unit: null, name: "salt to taste" },
+      ]);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${res.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+    });
+
+    it("rejects ingredients sent as plain text in a form", async () => {
+      await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("title", "Plain text")
+        .field("servings", "1")
+        .field("cookTimeMinutes", "5")
+        .field("ingredients", "200 g rice")
+        .field("steps", JSON.stringify(["Cook."]))
+        .expect(400);
+    });
 
     it("accepts a valid difficulty", async () => {
       const res = await request(app.getHttpServer())
@@ -381,6 +558,11 @@ describe("Recipes (e2e)", () => {
       ["a cook time over a day", { cookTimeMinutes: 1441 }],
       ["negative calories", { calories: -1 }],
       ["an unknown field", { rating: 5 }],
+      ["the old text fields", { ingredientsText: "200 g rice" }],
+      ["no ingredients", { ingredients: [] }],
+      ["an ingredient without a name", { ingredients: [{ amount: 1, unit: "g" }] }],
+      ["a negative amount", { ingredients: [{ amount: -1, unit: "g", name: "rice" }] }],
+      ["an empty step", { steps: ["  "] }],
     ])("rejects %s", async (_case, override) => {
       await request(app.getHttpServer())
         .post("/recipes")

@@ -20,4 +20,12 @@ export class CreateCommentDto {
   @IsOptional()
   @IsUUID()
   parentId?: string;
+
+  @ApiPropertyOptional({
+    type: "array",
+    items: { type: "string", format: "binary" },
+    description: "Up to 4 images, max 10 MB each",
+  })
+  @IsOptional()
+  images?: unknown;
 }

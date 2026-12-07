@@ -24,6 +24,11 @@ enum Difficulty {
   hard
 }
 
+enum MediaType {
+  image
+  video
+}
+
 // Matches the Swift `RecipeTag` enum raw values.
 enum RecipeTag {
   quick
@@ -75,7 +80,6 @@ model EmailAction {
 model Recipe {
   id              String      @id @default(uuid())
   title           String
-  photoUrl        String?
   cookTimeMinutes Int
   difficulty      Difficulty  @default(easy)
   servings        Int
@@ -93,6 +97,7 @@ model Recipe {
 
   author      User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
   ingredients RecipeIngredient[]
+  media       RecipeMedia[]
   likes       RecipeLike[]
   comments    Comment[]
   savedBy     SavedRecipe[]
@@ -110,12 +115,29 @@ model RecipeIngredient {
   name     String
   // Null for amounts like "salt to taste". Mass is stored in grams, volume in millilitres.
   amount   Float?
-  // Unit code understood by the app: g, ml, tbsp, tsp, piece (any other code is shown as written).
-  unit     String @default("piece")
+  // g, ml, tbsp or tsp are converted by the app; any other unit ("pinch", "clove") is shown as written.
+  // Null for countable items like "2 eggs" and for lines without an amount.
+  unit     String?
 
   recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
 
   @@unique([recipeId, position])
+}
+
+// Photos and videos of a recipe, shown in `position` order. The first one is the cover.
+model RecipeMedia {
+  id           String    @id @default(uuid())
+  recipeId     String
+  type         MediaType
+  url          String
+  // Still image shown before a video plays. Null for photos.
+  thumbnailUrl String?
+  position     Int
+  createdAt    DateTime  @default(now())
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, position])
 }
 
 model RecipeLike {
@@ -144,7 +166,6 @@ model SavedRecipe {
 model Comment {
   id              String   @id @default(uuid())
   text            String
-  photoUrl        String?
   recipeId        String
   authorId        String
   // Top-level comments have no parent. Replies always point at a top-level comment (one level of nesting).
@@ -158,11 +179,24 @@ model Comment {
   author        User          @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   mentionedUser User?         @relation("CommentMention", fields: [mentionedUserId], references: [id], onDelete: SetNull)
   parent        Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies       Comment[]     @relation("CommentReplies")
+  replies       Comment[]      @relation("CommentReplies")
+  images        CommentImage[]
   likes         CommentLike[]
 
   @@index([recipeId])
   @@index([parentId])
+}
+
+model CommentImage {
+  id        String   @id @default(uuid())
+  commentId String
+  url       String
+  position  Int
+  createdAt DateTime @default(now())
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([commentId, position])
 }
 
 model CommentLike {

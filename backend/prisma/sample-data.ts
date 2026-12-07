@@ -57,7 +57,7 @@ interface SampleRecipe {
   servings: number;
   tags: RecipeTag[];
   nutrition: [calories: number, protein: number, carbs: number, fat: number];
-  ingredients: [amount: number | null, unit: string, name: string][];
+  ingredients: [amount: number | null, unit: string | null, name: string][];
   steps: string[];
   hoursAgo: number;
 }
@@ -86,7 +86,7 @@ const RECIPES: SampleRecipe[] = [
       [2, "tbsp", "white miso"],
       [1, "tbsp", "tahini"],
       [1, "tbsp", "chili crisp"],
-      [2, "piece", "spring onions"],
+      [2, null, "spring onions"],
       [1, "tsp", "sesame seeds"],
       [60, "ml", "noodle water"],
     ],
@@ -107,9 +107,9 @@ const RECIPES: SampleRecipe[] = [
     tags: ["sweet", "quick", "vegetarian"],
     nutrition: [320, 12, 42, 11],
     ingredients: [
-      [2, "piece", "slices of sourdough"],
+      [2, "slice", "sourdough"],
       [80, "g", "ricotta"],
-      [6, "piece", "strawberries"],
+      [6, null, "strawberries"],
       [1, "tsp", "honey"],
     ],
     steps: [
@@ -131,7 +131,7 @@ const RECIPES: SampleRecipe[] = [
     ingredients: [
       [300, "g", "cooked rice"],
       [200, "g", "edamame"],
-      [2, "piece", "eggs"],
+      [2, null, "eggs"],
       [2, "tbsp", "chili crisp"],
     ],
     steps: [
@@ -153,8 +153,8 @@ const RECIPES: SampleRecipe[] = [
     ingredients: [
       [200, "g", "wheat noodles"],
       [2, "tbsp", "gochujang"],
-      [1, "piece", "cucumber"],
-      [null, "piece", "salt to taste"],
+      [1, null, "cucumber"],
+      [null, null, "salt to taste"],
     ],
     steps: [
       "Cook the noodles and rinse under cold water.",

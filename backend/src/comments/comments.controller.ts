@@ -8,13 +8,24 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { FilesInterceptor } from "@nestjs/platform-express";
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from "@nestjs/swagger";
 
 import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { OptionalAuthGuard } from "../auth/optional-auth.guard";
+import { imageUploadOptions, MAX_COMMENT_IMAGES } from "../common/image-upload";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import { CommentsService } from "./comments.service";
 import { CreateCommentDto } from "./dto/create-comment.dto";
@@ -38,17 +49,20 @@ export class CommentsController {
   }
 
   @Post("recipes/:recipeId/comments")
-  @ApiOperation({ summary: "Comment on a recipe or reply to a comment" })
+  @ApiOperation({ summary: "Comment on a recipe or reply to a comment, with up to 4 `images`" })
   @ApiParam({ name: "recipeId", format: "uuid" })
+  @ApiConsumes("multipart/form-data", "application/json")
   @ApiResponse({ status: 201, description: "Comment created." })
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")
+  @UseInterceptors(FilesInterceptor("images", MAX_COMMENT_IMAGES, imageUploadOptions))
   async create(
     @Param("recipeId", ParseUUIDPipe) recipeId: string,
     @Body() dto: CreateCommentDto,
     @CurrentUser() user: UserMetadata,
+    @UploadedFiles() images?: Express.Multer.File[],
   ) {
-    return this.commentsService.create(recipeId, dto, user.id);
+    return this.commentsService.create(recipeId, dto, user.id, images ?? []);
   }
 
   @Delete("comments/:id")

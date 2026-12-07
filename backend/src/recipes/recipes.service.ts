@@ -3,14 +3,14 @@ import type { Prisma } from "@prisma/client";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { assertCanModify } from "../auth/permissions";
+import { MAX_RECIPE_MEDIA } from "../common/image-upload";
 import { MediaService } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import type { CreateRecipeDto } from "./dto/create-recipe.dto";
+import type { IngredientInputDto } from "./dto/ingredient-input.dto";
 import type { RecipeQueryDto, RecipeSortOrder } from "./dto/recipe-query.dto";
 import type { UpdateRecipeDto } from "./dto/update-recipe.dto";
-import { parseIngredients, parseSteps } from "./recipe-text.parser";
-import type { ParsedIngredient } from "./recipe-text.parser";
 import { recipeInclude, toRecipeResponse } from "./recipe.mapper";
 import type { RecipeResponse } from "./recipe.mapper";
 
@@ -29,6 +29,8 @@ const ORDER_BY: Record<RecipeSortOrder, Prisma.RecipeOrderByWithRelationInput[]>
   newest: [{ createdAt: "desc" }],
 };
 
+const TOO_MANY_MEDIA = `A recipe can have at most ${String(MAX_RECIPE_MEDIA)} photos or videos`;
+
 @Injectable()
 export class RecipesService {
   constructor(
@@ -39,32 +41,39 @@ export class RecipesService {
   async create(
     dto: CreateRecipeDto,
     authorId: string,
-    photo?: Express.Multer.File,
+    files: Express.Multer.File[] = [],
   ): Promise<RecipeResponse> {
-    const ingredients = RecipesService.ingredientsFrom(dto.ingredientsText);
-    const steps = RecipesService.stepsFrom(dto.preparationText);
-    const photoUrl =
-      photo === undefined ? null : await this.media.saveImage("recipes", photo);
+    if (files.length > MAX_RECIPE_MEDIA) {
+      throw new BadRequestException(TOO_MANY_MEDIA);
+    }
 
-    const recipe = await this.prisma.recipe.create({
-      data: {
-        title: dto.title,
-        photoUrl,
-        cookTimeMinutes: dto.cookTimeMinutes,
-        difficulty: dto.difficulty ?? "easy",
-        servings: dto.servings,
-        tags: RecipesService.unique(dto.tags ?? []),
-        steps,
-        calories: dto.calories ?? 0,
-        proteinGrams: dto.proteinGrams ?? 0,
-        carbsGrams: dto.carbsGrams ?? 0,
-        fatGrams: dto.fatGrams ?? 0,
-        authorId,
-        ingredients: { create: RecipesService.withPositions(ingredients) },
-      },
-      include: recipeInclude(authorId),
-    });
-    return toRecipeResponse(recipe);
+    const stored = await this.media.saveAllMedia("recipes", files);
+    try {
+      const recipe = await this.prisma.recipe.create({
+        data: {
+          title: dto.title,
+          cookTimeMinutes: dto.cookTimeMinutes,
+          difficulty: dto.difficulty ?? "easy",
+          servings: dto.servings,
+          tags: RecipesService.unique(dto.tags ?? []),
+          steps: dto.steps,
+          calories: dto.calories ?? 0,
+          proteinGrams: dto.proteinGrams ?? 0,
+          carbsGrams: dto.carbsGrams ?? 0,
+          fatGrams: dto.fatGrams ?? 0,
+          authorId,
+          ingredients: { create: RecipesService.ingredientRows(dto.ingredients) },
+          media: {
+            create: stored.map((item, position) => ({ type: item.type, url: item.url, position })),
+          },
+        },
+        include: recipeInclude(authorId),
+      });
+      return toRecipeResponse(recipe);
+    } catch (error) {
+      await this.media.deleteFiles(stored.map((item) => item.url));
+      throw error;
+    }
   }
 
   async findAll(query: RecipeQueryDto, viewerId?: string): Promise<RecipeResponse[]> {
@@ -108,12 +117,7 @@ export class RecipesService {
     return toRecipeResponse(recipe);
   }
 
-  async update(
-    id: string,
-    dto: UpdateRecipeDto,
-    user: UserMetadata,
-    photo?: Express.Multer.File,
-  ): Promise<RecipeResponse> {
+  async update(id: string, dto: UpdateRecipeDto, user: UserMetadata): Promise<RecipeResponse> {
     const existing = await this.findOwnerOrFail(id);
     assertCanModify(user, existing.authorId, "recipes");
 
@@ -127,19 +131,13 @@ export class RecipesService {
       proteinGrams: dto.proteinGrams,
       carbsGrams: dto.carbsGrams,
       fatGrams: dto.fatGrams,
+      steps: dto.steps,
     };
-    if (dto.ingredientsText !== undefined) {
-      const ingredients = RecipesService.ingredientsFrom(dto.ingredientsText);
+    if (dto.ingredients !== undefined) {
       data.ingredients = {
         deleteMany: {},
-        create: RecipesService.withPositions(ingredients),
+        create: RecipesService.ingredientRows(dto.ingredients),
       };
-    }
-    if (dto.preparationText !== undefined) {
-      data.steps = RecipesService.stepsFrom(dto.preparationText);
-    }
-    if (photo !== undefined) {
-      data.photoUrl = await this.media.saveImage("recipes", photo);
     }
 
     const recipe = await this.prisma.recipe.update({
@@ -147,17 +145,122 @@ export class RecipesService {
       data,
       include: recipeInclude(user.id),
     });
-    if (photo !== undefined) {
-      await this.media.deleteImage(existing.photoUrl);
-    }
     return toRecipeResponse(recipe);
   }
 
+  /** Deletes the recipe with its photos, videos, comments and comment images. */
   async remove(id: string, user: UserMetadata): Promise<void> {
-    const existing = await this.findOwnerOrFail(id);
-    assertCanModify(user, existing.authorId, "recipes");
+    const recipe = await this.prisma.recipe.findUnique({
+      where: { id },
+      select: {
+        authorId: true,
+        media: { select: { url: true, thumbnailUrl: true } },
+        comments: { select: { images: { select: { url: true } } } },
+      },
+    });
+    if (recipe === null) {
+      throw new NotFoundException(`Recipe ${id} not found`);
+    }
+    assertCanModify(user, recipe.authorId, "recipes");
+
     await this.prisma.recipe.delete({ where: { id } });
-    await this.media.deleteImage(existing.photoUrl);
+    await this.media.deleteFiles([
+      ...recipe.media.flatMap((item) => [item.url, item.thumbnailUrl]),
+      ...recipe.comments.flatMap((comment) => comment.images.map((image) => image.url)),
+    ]);
+  }
+
+  /** Adds one photo or video at the end of the recipe's gallery. */
+  async addMedia(
+    recipeId: string,
+    user: UserMetadata,
+    file?: Express.Multer.File,
+    thumbnail?: Express.Multer.File,
+  ): Promise<RecipeResponse> {
+    const recipe = await this.findOwnerOrFail(recipeId);
+    assertCanModify(user, recipe.authorId, "recipes");
+    if (file === undefined) {
+      throw new BadRequestException("Attach a photo or video in the file field");
+    }
+    if (thumbnail !== undefined && this.media.mediaTypeOf(file) !== "video") {
+      throw new BadRequestException("Only videos can have a thumbnail");
+    }
+    const count = await this.prisma.recipeMedia.count({ where: { recipeId } });
+    if (count >= MAX_RECIPE_MEDIA) {
+      throw new BadRequestException(TOO_MANY_MEDIA);
+    }
+
+    const stored = await this.media.saveMedia("recipes", file);
+    let thumbnailUrl: string | null = null;
+    try {
+      if (thumbnail !== undefined) {
+        thumbnailUrl = await this.media.saveImage("recipes", thumbnail);
+      }
+      await this.prisma.recipeMedia.create({
+        data: { recipeId, type: stored.type, url: stored.url, thumbnailUrl, position: count },
+      });
+    } catch (error) {
+      await this.media.deleteFiles([stored.url, thumbnailUrl]);
+      throw error;
+    }
+    return this.findOne(recipeId, user.id);
+  }
+
+  async removeMedia(
+    recipeId: string,
+    mediaId: string,
+    user: UserMetadata,
+  ): Promise<RecipeResponse> {
+    const recipe = await this.findOwnerOrFail(recipeId);
+    assertCanModify(user, recipe.authorId, "recipes");
+    const item = await this.prisma.recipeMedia.findFirst({ where: { id: mediaId, recipeId } });
+    if (item === null) {
+      throw new NotFoundException(`Media ${mediaId} not found on recipe ${recipeId}`);
+    }
+
+    const remaining = await this.prisma.recipeMedia.findMany({
+      where: { recipeId, id: { not: mediaId } },
+      orderBy: { position: "asc" },
+      select: { id: true },
+    });
+    await this.prisma.$transaction([
+      this.prisma.recipeMedia.delete({ where: { id: mediaId } }),
+      ...remaining.map((other, position) =>
+        this.prisma.recipeMedia.update({ where: { id: other.id }, data: { position } }),
+      ),
+    ]);
+    await this.media.deleteFiles([item.url, item.thumbnailUrl]);
+    return this.findOne(recipeId, user.id);
+  }
+
+  /** `mediaIds` must list every photo and video of the recipe exactly once. */
+  async reorderMedia(
+    recipeId: string,
+    mediaIds: string[],
+    user: UserMetadata,
+  ): Promise<RecipeResponse> {
+    const recipe = await this.findOwnerOrFail(recipeId);
+    assertCanModify(user, recipe.authorId, "recipes");
+
+    const current = await this.prisma.recipeMedia.findMany({
+      where: { recipeId },
+      select: { id: true },
+    });
+    const currentIds = new Set(current.map((item) => item.id));
+    const isSameSet =
+      mediaIds.length === currentIds.size &&
+      new Set(mediaIds).size === mediaIds.length &&
+      mediaIds.every((id) => currentIds.has(id));
+    if (!isSameSet) {
+      throw new BadRequestException("List every photo and video of the recipe exactly once");
+    }
+
+    await this.prisma.$transaction(
+      mediaIds.map((id, position) =>
+        this.prisma.recipeMedia.update({ where: { id }, data: { position } }),
+      ),
+    );
+    return this.findOne(recipeId, user.id);
   }
 
   async like(recipeId: string, userId: string): Promise<LikeState> {
@@ -205,7 +308,7 @@ export class RecipesService {
   private async findOwnerOrFail(id: string) {
     const recipe = await this.prisma.recipe.findUnique({
       where: { id },
-      select: { id: true, authorId: true, photoUrl: true },
+      select: { id: true, authorId: true },
     });
     if (recipe === null) {
       throw new NotFoundException(`Recipe ${id} not found`);
@@ -217,24 +320,13 @@ export class RecipesService {
     return this.prisma.recipeLike.count({ where: { recipeId } });
   }
 
-  private static ingredientsFrom(text: string): ParsedIngredient[] {
-    const ingredients = parseIngredients(text);
-    if (ingredients.length === 0) {
-      throw new BadRequestException("Add at least one ingredient");
-    }
-    return ingredients;
-  }
-
-  private static stepsFrom(text: string): string[] {
-    const steps = parseSteps(text);
-    if (steps.length === 0) {
-      throw new BadRequestException("Add at least one preparation step");
-    }
-    return steps;
-  }
-
-  private static withPositions(ingredients: ParsedIngredient[]) {
-    return ingredients.map((ingredient, position) => ({ ...ingredient, position }));
+  private static ingredientRows(ingredients: IngredientInputDto[]) {
+    return ingredients.map((ingredient, position) => ({
+      name: ingredient.name,
+      amount: ingredient.amount ?? null,
+      unit: ingredient.unit ?? null,
+      position,
+    }));
   }
 
   private static unique<T>(values: T[]): T[] {

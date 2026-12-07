@@ -131,7 +131,7 @@ describe("Profiles (e2e)", () => {
         .expect(404);
     });
 
-    it("uploads an avatar and rejects files that are not images", async () => {
+    it("uploads, replaces and removes an avatar", async () => {
       const res = await request(app.getHttpServer())
         .patch("/profiles/me")
         .set("Authorization", `Bearer ${lunaToken}`)
@@ -141,8 +141,27 @@ describe("Profiles (e2e)", () => {
       expect(url).toMatch(/^\/media\/avatars\/.+\.png$/u);
       const file = path.join(process.cwd(), url);
       expect(fs.existsSync(file)).toBe(true);
-      fs.unlinkSync(file);
 
+      const replaced = await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("avatar", path.join(__dirname, "media", "test-image.png"))
+        .expect(200);
+      const newFile = path.join(process.cwd(), replaced.body.creator.avatarUrl);
+      expect(fs.existsSync(file)).toBe(false);
+      expect(fs.existsSync(newFile)).toBe(true);
+
+      const removed = await request(app.getHttpServer())
+        .delete("/profiles/me/avatar")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(200);
+      expect(removed.body.creator.avatarUrl).toBeNull();
+      expect(fs.existsSync(newFile)).toBe(false);
+
+      await request(app.getHttpServer()).delete("/profiles/me/avatar").expect(401);
+    });
+
+    it("rejects avatars that are not images", async () => {
       await request(app.getHttpServer())
         .patch("/profiles/me")
         .set("Authorization", `Bearer ${lunaToken}`)

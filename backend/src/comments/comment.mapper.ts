@@ -3,13 +3,13 @@ import type { Comment } from "@prisma/client";
 import { creatorSelect, displayName, toCreator } from "../common/creator";
 import type { CreatorResponse, CreatorSource } from "../common/creator";
 
-/** Used in `where: { userId }` filters when nobody is signed in; matches no row. */
 const NO_USER = "";
 
 function commentFields(viewerId?: string) {
   return {
     author: { select: creatorSelect },
     mentionedUser: { select: creatorSelect },
+    images: { orderBy: { position: "asc" }, select: { id: true, url: true } },
     _count: { select: { likes: true } },
     likes: { where: { userId: viewerId ?? NO_USER }, select: { userId: true } },
   } as const;
@@ -34,9 +34,15 @@ export function singleCommentInclude(viewerId?: string) {
 export interface CommentRecord extends Comment {
   author: CreatorSource;
   mentionedUser: CreatorSource | null;
+  images: CommentImageResponse[];
   _count: { likes: number };
   likes: { userId: string }[];
   replies?: CommentRecord[];
+}
+
+export interface CommentImageResponse {
+  id: string;
+  url: string;
 }
 
 /** Matches the Swift `RecipeComment` model. */
@@ -48,7 +54,7 @@ export interface CommentResponse {
   createdAt: Date;
   likeCount: number;
   isLiked: boolean;
-  photoUrl: string | null;
+  images: CommentImageResponse[];
   mentionedName: string | null;
   replies: CommentResponse[];
 }
@@ -62,7 +68,7 @@ export function toCommentResponse(comment: CommentRecord): CommentResponse {
     createdAt: comment.createdAt,
     likeCount: comment._count.likes,
     isLiked: comment.likes.length > 0,
-    photoUrl: comment.photoUrl,
+    images: comment.images.map((image) => ({ id: image.id, url: image.url })),
     mentionedName: comment.mentionedUser === null ? null : displayName(comment.mentionedUser),
     replies: (comment.replies ?? []).map((reply) => toCommentResponse(reply)),
   };

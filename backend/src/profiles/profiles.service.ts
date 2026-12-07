@@ -103,7 +103,22 @@ export class ProfilesService {
       },
     });
     if (avatarUrl !== undefined) {
-      await this.media.deleteImage(current.avatarUrl);
+      await this.media.deleteFile(current.avatarUrl);
+    }
+    return this.findMine(userId);
+  }
+
+  async removeAvatar(userId: string): Promise<ProfileResponse> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarUrl: true },
+    });
+    if (user === null) {
+      throw new NotFoundException("Profile not found");
+    }
+    if (user.avatarUrl !== null) {
+      await this.prisma.user.update({ where: { id: userId }, data: { avatarUrl: null } });
+      await this.media.deleteFile(user.avatarUrl);
     }
     return this.findMine(userId);
   }

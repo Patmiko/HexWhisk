@@ -30,6 +30,20 @@ export async function createTestApp(
   return app;
 }
 
+/**
+ * For uploads the server refuses before reading the whole body (too many files):
+ * it may answer with `status` or close the connection while the file is still being sent.
+ */
+export async function expectUploadRejected(upload: request.Test, status: number): Promise<void> {
+  try {
+    await upload.expect(status);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ECONNRESET") {
+      throw error;
+    }
+  }
+}
+
 /** Logs in a seeded user and returns their access token. */
 export async function loginAs(app: INestApplication, email: string): Promise<string> {
   const response = await request(app.getHttpServer())

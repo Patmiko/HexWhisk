@@ -1,6 +1,8 @@
 import { Difficulty, RecipeTag } from "@prisma/client";
 import { Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsEnum,
   IsInt,
@@ -10,15 +12,22 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from "class-validator";
 
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
-import { toStringList, trimString } from "../../common/transforms";
+import {
+  toJsonObjectList,
+  toJsonStringList,
+  toStringList,
+  trimString,
+} from "../../common/transforms";
+import { IngredientInputDto } from "./ingredient-input.dto";
 
 /**
- * Mirrors the app's `RecipeDraft`: ingredients and preparation are free text, one item per line.
- * Sent as multipart/form-data so a cover photo can be attached in the `photo` field.
+ * A new recipe. Sent as multipart/form-data so photos and videos can be attached in the `media` field;
+ * `ingredients`, `steps` and `tags` are then JSON strings. Plain JSON bodies work too.
  */
 export class CreateRecipeDto {
   @ApiProperty({ example: "Midnight miso noodles" })
@@ -60,22 +69,34 @@ export class CreateRecipeDto {
   tags?: RecipeTag[];
 
   @ApiProperty({
-    description: "One ingredient per line, e.g. \"200 g udon\", \"2 eggs\", \"salt to taste\"",
-    example: "400 g cooked udon\n240 g firm tofu\n2 tbsp white miso",
+    type: [IngredientInputDto],
+    description: "Ingredients in display order. In multipart requests send this field as a JSON string.",
+    example: [
+      { amount: 400, unit: "g", name: "cooked udon" },
+      { amount: 2, unit: null, name: "spring onions" },
+      { amount: null, unit: null, name: "salt to taste" },
+    ],
   })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(5000)
-  ingredientsText: string;
+  @Transform(toJsonObjectList(IngredientInputDto))
+  @IsArray()
+  @ArrayMinSize(1, { message: "Add at least one ingredient" })
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  ingredients: IngredientInputDto[];
 
   @ApiProperty({
-    description: "One step per line; numbering like \"1.\" is removed",
-    example: "1. Crisp the tofu.\n2. Stir up the sauce.\n3. Toss & top.",
+    type: [String],
+    description: "Preparation steps in order. In multipart requests send this field as a JSON string.",
+    example: ["Crisp the tofu.", "Stir up the sauce.", "Toss & top."],
   })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(10_000)
-  preparationText: string;
+  @Transform(toJsonStringList)
+  @IsArray()
+  @ArrayMinSize(1, { message: "Add at least one preparation step" })
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(2000, { each: true })
+  steps: string[];
 
   @ApiPropertyOptional({ description: "Per serving", example: 480 })
   @IsOptional()
@@ -109,7 +130,11 @@ export class CreateRecipeDto {
   @Max(9999)
   fatGrams?: number;
 
-  @ApiPropertyOptional({ type: "string", format: "binary", description: "Cover photo" })
+  @ApiPropertyOptional({
+    type: "array",
+    items: { type: "string", format: "binary" },
+    description: "Up to 10 photos (max 10 MB) or videos (MP4/MOV, max 200 MB), in display order. The first is the cover.",
+  })
   @IsOptional()
-  photo?: unknown;
+  media?: unknown;
 }

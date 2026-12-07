@@ -58,6 +58,14 @@ export class ProfilesController {
     return this.profilesService.updateMine(user.id, dto, avatar);
   }
 
+  @Delete("me/avatar")
+  @ApiOperation({ summary: "Remove your profile picture" })
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth("access-token")
+  async removeAvatar(@CurrentUser() user: UserMetadata) {
+    return this.profilesService.removeAvatar(user.id);
+  }
+
   @Get("me/activity")
   @ApiOperation({ summary: "Recent likes, comments and follows on your content" })
   @UseGuards(AuthGuard)

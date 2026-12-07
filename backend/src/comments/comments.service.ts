@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 
 import { assertCanModify } from "../auth/permissions";
+import { MAX_COMMENT_IMAGES } from "../common/image-upload";
+import { MediaService } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
 import type { UserMetadata } from "../user/dto/user-metadata";
 import type { CommentResponse } from "./comment.mapper";
@@ -14,7 +16,10 @@ export interface CommentLikeState {
 
 @Injectable()
 export class CommentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
 
   /** Top-level comments, newest first, each with its replies (oldest first). */
   async findForRecipe(recipeId: string, viewerId?: string): Promise<CommentResponse[]> {
@@ -31,7 +36,13 @@ export class CommentsService {
     recipeId: string,
     dto: CreateCommentDto,
     authorId: string,
+    images: Express.Multer.File[] = [],
   ): Promise<CommentResponse> {
+    if (images.length > MAX_COMMENT_IMAGES) {
+      throw new BadRequestException(
+        `A comment can have at most ${String(MAX_COMMENT_IMAGES)} images`,
+      );
+    }
     await this.ensureRecipeExists(recipeId);
 
     let parentId: string | null = null;
@@ -54,18 +65,45 @@ export class CommentsService {
       }
     }
 
-    const comment = await this.prisma.comment.create({
-      data: { text: dto.text, recipeId, authorId, parentId, mentionedUserId },
-      include: singleCommentInclude(authorId),
-    });
-    return toCommentResponse(comment);
+    const urls = await this.media.saveAllImages("comments", images);
+    try {
+      const comment = await this.prisma.comment.create({
+        data: {
+          text: dto.text,
+          recipeId,
+          authorId,
+          parentId,
+          mentionedUserId,
+          images: { create: urls.map((url, position) => ({ url, position })) },
+        },
+        include: singleCommentInclude(authorId),
+      });
+      return toCommentResponse(comment);
+    } catch (error) {
+      await this.media.deleteFiles(urls);
+      throw error;
+    }
   }
 
-  /** Deleting a top-level comment also deletes its replies. */
+  /** Deleting a top-level comment also deletes its replies and every image in the thread. */
   async remove(id: string, user: UserMetadata): Promise<void> {
-    const comment = await this.findOrFail(id);
+    const comment = await this.prisma.comment.findUnique({
+      where: { id },
+      select: {
+        authorId: true,
+        images: { select: { url: true } },
+        replies: { select: { images: { select: { url: true } } } },
+      },
+    });
+    if (comment === null) {
+      throw new NotFoundException(`Comment ${id} not found`);
+    }
     assertCanModify(user, comment.authorId, "comments");
     await this.prisma.comment.delete({ where: { id } });
+    await this.media.deleteFiles([
+      ...comment.images.map((image) => image.url),
+      ...comment.replies.flatMap((reply) => reply.images.map((image) => image.url)),
+    ]);
   }
 
   async like(commentId: string, userId: string): Promise<CommentLikeState> {

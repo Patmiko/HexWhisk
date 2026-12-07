@@ -1,9 +1,15 @@
-import type { Difficulty, Recipe, RecipeIngredient, RecipeTag } from "@prisma/client";
+import type {
+  Difficulty,
+  MediaType,
+  Recipe,
+  RecipeIngredient,
+  RecipeMedia,
+  RecipeTag,
+} from "@prisma/client";
 
 import { creatorSelect, toCreator } from "../common/creator";
 import type { CreatorResponse, CreatorSource } from "../common/creator";
 
-/** Used in `where: { userId }` filters when nobody is signed in; matches no row. */
 const NO_USER = "";
 
 /** Relations every recipe response needs. `viewerId` adds the viewer's like/save state. */
@@ -12,6 +18,7 @@ export function recipeInclude(viewerId?: string) {
   return {
     author: { select: creatorSelect },
     ingredients: { orderBy: { position: "asc" } },
+    media: { orderBy: { position: "asc" } },
     _count: { select: { likes: true, comments: true } },
     likes: { where: { userId: viewer }, select: { userId: true } },
     savedBy: { where: { userId: viewer }, select: { userId: true } },
@@ -21,6 +28,7 @@ export function recipeInclude(viewerId?: string) {
 export interface RecipeRecord extends Recipe {
   author: CreatorSource;
   ingredients: RecipeIngredient[];
+  media: RecipeMedia[];
   _count: { likes: number; comments: number };
   likes: { userId: string }[];
   savedBy: { userId: string }[];
@@ -28,7 +36,7 @@ export interface RecipeRecord extends Recipe {
 
 export interface IngredientResponse {
   amount: number | null;
-  unit: string;
+  unit: string | null;
   name: string;
 }
 
@@ -39,12 +47,20 @@ export interface NutritionResponse {
   fatGrams: number;
 }
 
+export interface MediaResponse {
+  id: string;
+  type: MediaType;
+  url: string;
+  thumbnailUrl: string | null;
+}
+
 /** Matches the Swift `Recipe` model, plus the viewer's `isLiked` / `isSaved`. */
 export interface RecipeResponse {
   id: string;
   title: string;
   creator: CreatorResponse;
   photoUrl: string | null;
+  media: MediaResponse[];
   cookTimeMinutes: number;
   difficulty: Difficulty;
   servings: number;
@@ -60,12 +76,29 @@ export interface RecipeResponse {
   updatedAt: Date;
 }
 
+/** The image for recipe cards: the first photo, or the thumbnail of the first video that has one. */
+export function coverUrl(media: RecipeMedia[]): string | null {
+  for (const item of media) {
+    const url = item.type === "image" ? item.url : item.thumbnailUrl;
+    if (url !== null) {
+      return url;
+    }
+  }
+  return null;
+}
+
 export function toRecipeResponse(recipe: RecipeRecord): RecipeResponse {
   return {
     id: recipe.id,
     title: recipe.title,
     creator: toCreator(recipe.author),
-    photoUrl: recipe.photoUrl,
+    photoUrl: coverUrl(recipe.media),
+    media: recipe.media.map((item) => ({
+      id: item.id,
+      type: item.type,
+      url: item.url,
+      thumbnailUrl: item.thumbnailUrl,
+    })),
     cookTimeMinutes: recipe.cookTimeMinutes,
     difficulty: recipe.difficulty,
     servings: recipe.servings,

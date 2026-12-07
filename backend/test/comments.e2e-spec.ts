@@ -1,9 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import request from "supertest";
 
 import type { INestApplication } from "@nestjs/common";
 
 import { cleanDatabase } from "./clean-database";
-import { createTestApp, loginAs } from "./helpers";
+import { createTestApp, expectUploadRejected, loginAs } from "./helpers";
 import { SAMPLE_COMMENT_IDS, SAMPLE_RECIPE_IDS, SAMPLE_USERS, seedDatabase } from "./seed-database";
 
 jest.setTimeout(20_000);
@@ -44,7 +46,7 @@ describe("Comments (e2e)", () => {
       likeCount: 2,
       isLiked: true,
       mentionedName: null,
-      photoUrl: null,
+      images: [],
     });
     expect(thread.replies.map((reply: { id: string }) => reply.id)).toEqual([
       SAMPLE_COMMENT_IDS.julesReply,
@@ -198,6 +200,84 @@ describe("Comments (e2e)", () => {
         .set("Authorization", `Bearer ${lunaToken}`)
         .send({ text: "x".repeat(2001) })
         .expect(400);
+    });
+  });
+
+  describe("images", () => {
+    const testImage = path.join(__dirname, "media", "test-image.png");
+    const fileOf = (url: string) => path.join(process.cwd(), url);
+
+    it("posts a comment with images and deletes them with the comment", async () => {
+      const res = await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("text", "Mine came out like this")
+        .attach("images", testImage)
+        .attach("images", testImage)
+        .expect(201);
+
+      expect(res.body.images).toEqual([
+        { id: expect.any(String), url: expect.stringMatching(/^\/media\/comments\/.+\.png$/u) },
+        { id: expect.any(String), url: expect.stringMatching(/^\/media\/comments\/.+\.png$/u) },
+      ]);
+      const urls: string[] = res.body.images.map((image: { url: string }) => image.url);
+      expect(urls.every((url) => fs.existsSync(fileOf(url)))).toBe(true);
+
+      const list = await request(app.getHttpServer()).get(`/recipes/${recipeId}/comments`).expect(200);
+      const listed = list.body.find((comment: { id: string }) => comment.id === res.body.id);
+      expect(listed.images).toEqual(res.body.images);
+
+      await request(app.getHttpServer())
+        .delete(`/comments/${res.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+      expect(urls.some((url) => fs.existsSync(fileOf(url)))).toBe(false);
+    });
+
+    it("deletes reply images when the thread is deleted", async () => {
+      const top = await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${julesToken}`)
+        .send({ text: "Show me yours" })
+        .expect(201);
+      const reply = await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("text", "Here")
+        .field("parentId", top.body.id)
+        .attach("images", testImage)
+        .expect(201);
+      const url: string = reply.body.images[0].url;
+
+      await request(app.getHttpServer())
+        .delete(`/comments/${top.body.id}`)
+        .set("Authorization", `Bearer ${julesToken}`)
+        .expect(204);
+      expect(fs.existsSync(fileOf(url))).toBe(false);
+    });
+
+    it("rejects videos, other files and more than 4 images", async () => {
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("text", "A video")
+        .attach("images", Buffer.from("fake video"), "clip.mp4")
+        .expect(400);
+      await request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("text", "A text file")
+        .attach("images", Buffer.from("hello"), "notes.txt")
+        .expect(400);
+
+      let upload = request(app.getHttpServer())
+        .post(`/recipes/${recipeId}/comments`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("text", "Too many");
+      for (let index = 0; index < 5; index++) {
+        upload = upload.attach("images", testImage);
+      }
+      await expectUploadRejected(upload, 400);
     });
   });
 });

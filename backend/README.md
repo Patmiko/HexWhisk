@@ -71,16 +71,18 @@ Defined in `prisma/schema.prisma`:
 | Model | What it stores |
 | --- | --- |
 | User | Account, role, public profile (name, handle, bio, location, avatar) |
-| Recipe | Title, photo, cook time, difficulty, servings, tags, steps, nutrition per serving |
+| Recipe | Title, cook time, difficulty, servings, tags, steps, nutrition per serving |
 | RecipeIngredient | Ordered ingredient lines: amount (nullable), unit code, name |
+| RecipeMedia | Ordered photos and videos of a recipe (up to 10), with an optional video thumbnail |
 | RecipeLike | Who liked which recipe |
 | SavedRecipe | A user's Saved list |
 | Comment | Comments and one level of replies, with an optional @mention |
+| CommentImage | Ordered images on a comment (up to 4) |
 | CommentLike | Who liked which comment |
 | Follow | Who follows whom |
 | EmailAction | Cooldowns for verification and reset emails |
 
-Ingredient units use the codes the app understands: `g`, `ml`, `tbsp`, `tsp`, `piece`. Mass is stored in grams and volume in millilitres, so the app can convert to imperial. Tags and difficulty use the same raw values as the Swift enums.
+Ingredients are stored exactly as the app sends them: `amount` (number or `null` for "to taste"), `unit` (any short text, or `null` for countable items like eggs) and `name`. The app converts `g`, `ml`, `tbsp` and `tsp` and shows any other unit as written. Tags and difficulty use the same raw values as the Swift enums.
 
 ## API overview
 
@@ -96,17 +98,21 @@ Full details and a try-it-out UI are in Swagger at `/api`. Signed-in requests se
 | GET | /recipes?q=&tags=&sort=&authorId=&limit=&offset= | optional | Discover, Search |
 | GET | /recipes/saved | required | Saved |
 | GET | /recipes/:id | optional | Recipe detail |
-| POST | /recipes | required | Share recipe (multipart, photo field) |
-| PATCH | /recipes/:id | author or staff | Edit recipe |
+| POST | /recipes | required | Share recipe (multipart, media field, up to 10 files) |
+| PATCH | /recipes/:id | author or staff | Edit recipe text fields |
+| POST | /recipes/:id/media | author or staff | Add a photo or video (file field, optional thumbnail field) |
+| PATCH | /recipes/:id/media | author or staff | Reorder photos and videos (mediaIds) |
+| DELETE | /recipes/:id/media/:mediaId | author or staff | Remove a photo or video |
 | DELETE | /recipes/:id | author or staff | Delete recipe |
 | POST, DELETE | /recipes/:id/like | required | Like button |
 | POST, DELETE | /recipes/:id/save | required | Save button |
 | GET | /recipes/:recipeId/comments | optional | Comments |
-| POST | /recipes/:recipeId/comments | required | Comment or reply (parentId) |
+| POST | /recipes/:recipeId/comments | required | Comment or reply (parentId), multipart images field, up to 4 |
 | DELETE | /comments/:id | author or staff | Delete comment |
 | POST, DELETE | /comments/:id/like | required | Comment like |
 | GET | /profiles/me | required | Profile |
 | PATCH | /profiles/me | required | Edit profile (multipart, avatar field) |
+| DELETE | /profiles/me/avatar | required | Remove profile picture |
 | GET | /profiles/me/activity | required | Profile activity |
 | GET | /profiles/:handle | optional | Another cook's profile |
 | POST, DELETE | /profiles/:handle/follow | required | Follow button |
@@ -115,8 +121,10 @@ Notes for the app:
 
 - `sort` is `newest` (default), `mostLoved` or `quickest`, like `RecipeSortOrder`. `tags` is comma-separated and a recipe must have all of them.
 - Sending a token on "optional" endpoints adds `isLiked` and `isSaved` to recipes and `isLiked` to comments.
-- `POST /recipes` takes the share form as is: `ingredientsText` (one per line, like "200 g udon" or "salt to taste") and `preparationText` (one step per line). The server turns them into structured ingredients and steps.
-- Image URLs (`photoUrl`, `avatarUrl`) are paths like `/media/recipes/<id>.jpg`; prefix them with the API base URL.
+- `POST /recipes` takes `ingredients` as a list of `{ "amount": 2, "unit": "tbsp", "name": "white miso" }` and `steps` as a list of strings. The request is multipart (for the `media` files), so send `ingredients`, `steps` and `tags` as JSON strings in their form fields, e.g. `ingredients=[{"amount":2,"unit":null,"name":"eggs"}]`. `PATCH /recipes/:id` takes the same fields as a plain JSON body.
+- File URLs (`url`, `thumbnailUrl`, `photoUrl`, `avatarUrl`) are paths like `/media/recipes/<id>.jpg`; prefix them with the API base URL. Videos support range requests, so `AVPlayer` can stream and seek.
+- A recipe has `media`: an ordered list of `{ id, type: "image" | "video", url, thumbnailUrl }`. `photoUrl` is the cover for cards: the first photo, or the first video's thumbnail.
+- Uploads: photos are PNG, JPEG, HEIC, WebP or GIF up to 10 MB; videos are MP4 or MOV up to 200 MB. Comments and avatars take photos only. Files are deleted when their recipe, comment or avatar is removed.
 - New accounts get a handle from their email (for example `mika.moon`), which they can change with `PATCH /profiles/me`.
 - Admin user management (`/user/...`) is unchanged from the original API.
 
@@ -165,10 +173,10 @@ src/
   auth/               register, login, email verification, password reset, guards
   user/               account and admin user management
   email/              mail service and templates
-  recipes/            recipes, likes, saved, ingredient/step text parser
+  recipes/            recipes, likes, saved, photo and video galleries
   comments/           comments, replies, comment likes
   profiles/           profiles, follows, activity feed
-  media/              image storage under ./media
+  media/              photo and video storage under ./media, temp upload cleanup
   common/             shared helpers (creator shape, transforms)
 test/                 e2e tests and database helpers
 ```
@@ -178,4 +186,5 @@ test/                 e2e tests and database helpers
 - Environment variables are not validated at startup; a missing `JWTSECRET` only shows up when someone logs in.
 - `EXPIRY_TIME_MS` is read but unused; the login token lifetime is fixed at 1 hour in `auth.module.ts`.
 - Husky git hooks don't run because the repository root is one folder up.
-- Comments can store a `photoUrl`, but there is no upload endpoint for comment photos yet.
+- Videos are stored as uploaded. There is no server-side conversion or thumbnail generation, so the app should send a thumbnail for each video.
+- Uploaded files live in `./media` on the server's disk. For production, move them to object storage (S3, Cloudflare R2, Supabase Storage).
