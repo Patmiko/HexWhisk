@@ -21,7 +21,6 @@ export class EmailService {
             subject: 'Verify your email',
             template: './verify-email', 
             context: { name: 'User', verifyUrl, year: new Date().getFullYear() },
-            from: '"Solvro Cocktail" <noreply@yourdomain.com>',
         })
 
         await this.updateLastSent(email, 'verify-email');
@@ -34,7 +33,6 @@ export class EmailService {
             subject: 'Reset your password',
             template: './reset-password',
             context: { name:  'User', resetUrl, year: new Date().getFullYear() },
-            from: '"Solvro Cocktail" <noreply@yourdomain.com>',
         })
         
         await this.updateLastSent(email, 'reset-password');

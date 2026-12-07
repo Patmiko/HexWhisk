@@ -7,7 +7,7 @@ export class AppService {
     authors: string;
   } {
     return {
-      title: "Solvro Cocktail API",
+      title: "HexWhisk API",
       authors: "Patryk Mikołajewicz",
     };
   }

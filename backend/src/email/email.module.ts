@@ -19,7 +19,7 @@ import { EmailCleanupService } from './email-cleanup.service';
         },
       },
       defaults: {
-        from: '"Solvro Cocktail" <${process.env.MAIL_USER}>',
+        from: `"HexWhisk" <${process.env.MAIL_USER ?? "noreply@hexwhisk.app"}>`,
       },
       template: {
         dir: process.env.NODE_ENV === 'production' 

@@ -1,11 +1,9 @@
-/* eslint-disable unicorn/prefer-module */
+import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 
 import { AppModule } from "./app.module";
-import { join } from "node:path";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import { ValidationPipe } from "@nestjs/common";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -19,18 +17,16 @@ async function bootstrap() {
     }),
   );
 
-  app.useStaticAssets(join(__dirname, '..', 'media'), { prefix: '/media/' });
   const config = new DocumentBuilder()
-    .setTitle('Cocktail Api documentation')
-    .setDescription('API documentation Swagger')
-    .setVersion('1.0')
-    .addBearerAuth({ type: "http", scheme: "bearer", bearerFormat: "JWT" },
-      "access-token",)
+    .setTitle("HexWhisk API")
+    .setDescription("Backend for the HexWhisk iOS recipe app")
+    .setVersion("1.0")
+    .addBearerAuth({ type: "http", scheme: "bearer", bearerFormat: "JWT" }, "access-token")
     .build();
-  
+
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  SwaggerModule.setup("api", app, document);
 
   await app.listen(process.env.PORT ?? 3000);
 }
-bootstrap();
+void bootstrap();

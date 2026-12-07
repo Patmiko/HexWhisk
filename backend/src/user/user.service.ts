@@ -4,6 +4,7 @@ import * as bcrypt from "bcrypt";
 import { ConflictException, Injectable } from "@nestjs/common";
 
 // import { CreateUserDto } from './dto/create-user.dto';
+import { RESERVED_HANDLES } from "../common/handles";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateUserResponseDto } from "./dto/create-user-response.dto";
 import { userToMetadata } from "./dto/user-metadata";
@@ -46,7 +47,7 @@ export class UserService {
   ): Promise<UserUpdateResponseDto> {
     const user = await this.findByIdOrFail(email);
     if (newAboutMe !== undefined) {
-      user.about_me = newAboutMe;
+      user.bio = newAboutMe;
     }
     if (newName !== undefined) {
       user.name = newName;
@@ -78,6 +79,22 @@ export class UserService {
     }
     return user;
   }
+  /** A unique starting handle from the email, e.g. "mika.moon@x.com" -> "mika.moon" or "mika.moon2". */
+  private async availableHandle(email: string): Promise<string> {
+    const local = email.split("@")[0].toLowerCase().replaceAll(/[^a-z0-9._]/gu, "");
+    const base = (local.length >= 3 ? local : `cook${local}`).slice(0, 26);
+    let candidate = base;
+    let suffix = 2;
+    while (
+      RESERVED_HANDLES.has(candidate) ||
+      (await this.prisma.user.findUnique({ where: { handle: candidate } })) !== null
+    ) {
+      candidate = `${base}${String(suffix)}`;
+      suffix += 1;
+    }
+    return candidate;
+  }
+
   async createUser(
     dto:CreateUserDto
   ): Promise<CreateUserResponseDto> {
@@ -87,9 +104,10 @@ export class UserService {
     return this.prisma.user.create({
       data: {
         email:dto.email,
+        handle: await this.availableHandle(dto.email),
         password: bcrypt.hashSync(dto.password, 10),
         name: dto.name ?? '',
-        about_me: dto.about_me ?? '',
+        bio: dto.bio ?? '',
         isEnabled: true,
         role: "USER",
       },

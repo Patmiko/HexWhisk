@@ -70,7 +70,7 @@ export class UserController {
     return {
       email: updatedUser.email,
       name: updatedUser.name,
-      about_me: updatedUser.about_me,
+      bio: updatedUser.bio,
     };
   }
 

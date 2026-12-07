@@ -48,7 +48,7 @@ describe("AuthController (e2e)", () => {
   });
 
   const testUser = {
-    email: "Grzyb@gmail.com",
+    email: "admin@hexwhisk.app",
     password: "password",
   };
 

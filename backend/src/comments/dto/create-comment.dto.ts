@@ -1,0 +1,23 @@
+import { Transform } from "class-transformer";
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
+
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+
+import { trimString } from "../../common/transforms";
+
+export class CreateCommentDto {
+  @ApiProperty({ example: "Made this tonight, the chili crisp tofu is unreal!" })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  text: string;
+
+  @ApiPropertyOptional({
+    format: "uuid",
+    description: "Comment being replied to. Replies to a reply are attached to its thread and @mention its author.",
+  })
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+}

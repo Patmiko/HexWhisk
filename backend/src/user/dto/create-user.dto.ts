@@ -15,7 +15,7 @@ export class CreateUserDto {
   @IsString()
   @MaxLength(30)
   @ApiPropertyOptional()
-  about_me?: string | null;
+  bio?: string | null;
   @IsOptional()
   @MaxLength(15)
   @ApiPropertyOptional()

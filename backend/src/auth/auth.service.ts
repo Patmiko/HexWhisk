@@ -31,7 +31,7 @@ export class AuthService {
     ) {
       throw new UnauthorizedException();
     }
-    const payload = {email: user.email , role:user.role};
+    const payload = { id: user.id, email: user.email, role: user.role };
     return { access_token: await this.jwtService.signAsync(payload) };
   }
 
@@ -46,7 +46,7 @@ export class AuthService {
     const user = await this.userService.createUser(
       {email:userData.email,
       password:userData.password,
-      about_me:userData.about_me ?? '',
+      bio:userData.bio ?? '',
       name:userData.name ?? ''}
     );
     const token = this.jwtService.sign(

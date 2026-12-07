@@ -1,0 +1,116 @@
+import request from "supertest";
+
+import type { INestApplication } from "@nestjs/common";
+
+import { cleanDatabase } from "./clean-database";
+import { createTestApp, loginAs } from "./helpers";
+import { SAMPLE_USERS, seedDatabase } from "./seed-database";
+
+jest.setTimeout(20_000);
+
+describe("Profiles (e2e)", () => {
+  let app: INestApplication;
+  let mikaToken: string;
+  let lunaToken: string;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    await cleanDatabase();
+    await seedDatabase();
+    mikaToken = await loginAs(app, SAMPLE_USERS.mika.email);
+    lunaToken = await loginAs(app, SAMPLE_USERS.luna.email);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("returns your profile in the app's CreatorProfile shape", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/profiles/me")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(200);
+
+    expect(res.body).toEqual({
+      creator: { id: SAMPLE_USERS.mika.id, name: "Mika Moon", handle: "mikamoon", avatarUrl: null },
+      email: SAMPLE_USERS.mika.email,
+      location: "Tokyo, JP",
+      bio: SAMPLE_USERS.mika.bio,
+      recipeCount: 2,
+      followerCount: 2,
+      followingCount: 1,
+    });
+  });
+
+  it("requires sign-in for your own profile", async () => {
+    await request(app.getHttpServer()).get("/profiles/me").expect(401);
+  });
+
+  it("shows another cook's public profile without their email", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/profiles/julespark")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(200);
+    expect(res.body).toMatchObject({ creator: { handle: "julespark" }, recipeCount: 3, isFollowing: true });
+    expect(res.body).not.toHaveProperty("email");
+
+    await request(app.getHttpServer()).get("/profiles/nobody_here").expect(404);
+  });
+
+  it("updates your profile and keeps handles unique", async () => {
+    const res = await request(app.getHttpServer())
+      .patch("/profiles/me")
+      .set("Authorization", `Bearer ${lunaToken}`)
+      .send({ handle: "@Luna.Cooks", location: "Wrocław, PL" })
+      .expect(200);
+    expect(res.body).toMatchObject({ creator: { handle: "luna.cooks" }, location: "Wrocław, PL" });
+
+    await request(app.getHttpServer())
+      .patch("/profiles/me")
+      .set("Authorization", `Bearer ${lunaToken}`)
+      .send({ handle: "mikamoon" })
+      .expect(409);
+
+    await request(app.getHttpServer())
+      .patch("/profiles/me")
+      .set("Authorization", `Bearer ${lunaToken}`)
+      .send({ handle: "no spaces!" })
+      .expect(400);
+  });
+
+  it("follows and unfollows", async () => {
+    const followed = await request(app.getHttpServer())
+      .post("/profiles/luna.cooks/follow")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(200);
+    expect(followed.body).toEqual({ isFollowing: true, followerCount: 1 });
+
+    const unfollowed = await request(app.getHttpServer())
+      .delete("/profiles/luna.cooks/follow")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(200);
+    expect(unfollowed.body).toEqual({ isFollowing: false, followerCount: 0 });
+
+    await request(app.getHttpServer())
+      .post("/profiles/mikamoon/follow")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(400);
+  });
+
+  it("shows activity on your recipes, newest first", async () => {
+    const res = await request(app.getHttpServer())
+      .get("/profiles/me/activity")
+      .set("Authorization", `Bearer ${mikaToken}`)
+      .expect(200);
+
+    expect(res.body.length).toBeGreaterThan(0);
+    expect(res.body[0]).toEqual(
+      expect.objectContaining({ id: expect.any(String), message: expect.any(String), createdAt: expect.any(String) }),
+    );
+    const messages = res.body.map((item: { message: string }) => item.message);
+    expect(messages).toContain("Luna Chen liked your Midnight miso noodles");
+    expect(messages).toContain("Jules Park started following you");
+    const times = res.body.map((item: { createdAt: string }) => Date.parse(item.createdAt));
+    expect([...times].sort((first, second) => second - first)).toEqual(times);
+  });
+});

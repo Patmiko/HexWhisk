@@ -16,7 +16,7 @@ export class RegisterDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  about_me?: string;
+  bio?: string;
 
   @ApiPropertyOptional()
   @IsString()

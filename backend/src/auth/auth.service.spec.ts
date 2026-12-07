@@ -65,6 +65,7 @@ describe("AuthService", () => {
 
     it("should sign in successfully with valid credentials", async () => {
       const user = {
+        id: "user-id",
         email,
         password: hashed,
         isEnabled: true,
@@ -79,6 +80,7 @@ describe("AuthService", () => {
 
       expect(result).toEqual({ access_token: "jwt_token" });
       expect(jwtService.signAsync).toHaveBeenCalledWith({
+        id: user.id,
         email: user.email,
         role: user.role,
       });
@@ -138,7 +140,7 @@ describe("AuthService", () => {
     const registerDto = {
       email: "newuser@example.com",
       password: "secret",
-      about_me: "hi",
+      bio: "hi",
       name: "new user",
     };
 
@@ -165,7 +167,7 @@ describe("AuthService", () => {
       expect(userService.createUser).toHaveBeenCalledWith({
         email: registerDto.email,
         password: registerDto.password,
-        about_me: "hi",
+        bio: "hi",
         name: "new user",
       });
 
