@@ -1,7 +1,7 @@
 import { User } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 
-import { ConflictException, Injectable } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 
 // import { CreateUserDto } from './dto/create-user.dto';
 import { RESERVED_HANDLES } from "../common/handles";
@@ -75,7 +75,7 @@ export class UserService {
   private async findByIdOrFail(email: string): Promise<User> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user === null) {
-      throw new Error(`User with email ${email} not found`);
+      throw new NotFoundException(`User with email ${email} not found`);
     }
     return user;
   }

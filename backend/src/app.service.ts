@@ -4,11 +4,11 @@ import { Injectable } from "@nestjs/common";
 export class AppService {
   getHello(): {
     title: string;
-    authors: string;
+    authors: string[];
   } {
     return {
       title: "HexWhisk API",
-      authors: "Patryk Mikołajewicz",
+      authors: ["Patryk Mikołajewicz", "Urszula Chmielewska"],
     };
   }
 }

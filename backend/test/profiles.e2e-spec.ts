@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import request from "supertest";
 
 import type { INestApplication } from "@nestjs/common";
@@ -112,5 +114,53 @@ describe("Profiles (e2e)", () => {
     expect(messages).toContain("Jules Park started following you");
     const times = res.body.map((item: { createdAt: string }) => Date.parse(item.createdAt));
     expect([...times].sort((first, second) => second - first)).toEqual(times);
+  });
+
+  describe("more cases", () => {
+    it("shows a public profile to visitors without follow state", async () => {
+      const res = await request(app.getHttpServer()).get("/profiles/mikamoon").expect(200);
+      expect(res.body).toMatchObject({ creator: { handle: "mikamoon" }, isFollowing: false });
+      expect(res.body).not.toHaveProperty("email");
+    });
+
+    it("needs sign-in and an existing cook to follow", async () => {
+      await request(app.getHttpServer()).post("/profiles/mikamoon/follow").expect(401);
+      await request(app.getHttpServer())
+        .post("/profiles/nobody_here/follow")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(404);
+    });
+
+    it("uploads an avatar and rejects files that are not images", async () => {
+      const res = await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("avatar", path.join(__dirname, "media", "test-image.png"))
+        .expect(200);
+      const url: string = res.body.creator.avatarUrl;
+      expect(url).toMatch(/^\/media\/avatars\/.+\.png$/u);
+      const file = path.join(process.cwd(), url);
+      expect(fs.existsSync(file)).toBe(true);
+      fs.unlinkSync(file);
+
+      await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("avatar", Buffer.from("not an image"), "notes.txt")
+        .expect(400);
+    });
+  });
+  describe("sign-in required", () => {
+    it("rejects editing a profile without a token", async () => {
+      await request(app.getHttpServer()).patch("/profiles/me").send({ bio: "Hi" }).expect(401);
+    });
+
+    it("rejects reading activity without a token", async () => {
+      await request(app.getHttpServer()).get("/profiles/me/activity").expect(401);
+    });
+
+    it("rejects unfollowing without a token", async () => {
+      await request(app.getHttpServer()).delete("/profiles/mikamoon/follow").expect(401);
+    });
   });
 });

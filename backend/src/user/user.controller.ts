@@ -95,8 +95,8 @@ export class UserController {
   })
   @HttpCode(HttpStatus.NO_CONTENT)
   @Post("disable/:email")
-  @UseGuards(AuthGuard,)
-  @Roles(Role.ADMIN,Role.MODERATOR)
+  @UseGuards(AuthGuard, RoleGuard)
+  @Roles(Role.ADMIN, Role.MODERATOR)
   @ApiBearerAuth("access-token")
   async disableUser(@Param("email") email: string) {
     return this.userService.disableUser(email);

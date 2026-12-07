@@ -142,7 +142,7 @@ npm run test:prepare   # push the schema into the test database (after every sch
 npm run test:e2e       # e2e tests against the test database
 ```
 
-The auth e2e tests send real emails, so they fail without valid SMTP settings. The recipe, comment and profile e2e tests do not send email.
+No test sends real email: the auth e2e tests replace the email service with a mock, so no SMTP settings are needed to run the tests.
 
 ## Production build
 

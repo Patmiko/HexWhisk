@@ -17,8 +17,8 @@ describe("AppController", () => {
   });
 
   describe("root", () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toStrictEqual(appController.getHello());
+    it("should return the HexWhisk API title", () => {
+      expect(appController.getHello()).toMatchObject({ title: "HexWhisk API" });
     });
   });
 });

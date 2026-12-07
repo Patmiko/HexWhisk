@@ -266,4 +266,80 @@ describe("RecipesService", () => {
       expect(saved[0].isSaved).toBe(true);
     });
   });
+  describe("more cases", () => {
+    const ownedRecipe = { id: "recipe-id", authorId: author.id, photoUrl: null };
+
+    it("rejects a recipe with no ingredients", async () => {
+      await expect(
+        service.create(
+          {
+            title: "Empty",
+            servings: 1,
+            cookTimeMinutes: 5,
+            ingredientsText: " \n ",
+            preparationText: "Stir.",
+          },
+          author.id,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prismaMock.recipe.create).not.toHaveBeenCalled();
+    });
+
+    it("filters by author and paginates", async () => {
+      prismaMock.recipe.findMany.mockResolvedValue([]);
+      await service.findAll({ authorId: "author-id", limit: 10, offset: 20 });
+      expect(prismaMock.recipe.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { authorId: "author-id" },
+          take: 10,
+          skip: 20,
+        }),
+      );
+    });
+
+    it("replaces the steps without touching ingredients or the photo", async () => {
+      prismaMock.recipe.findUnique.mockResolvedValue(ownedRecipe);
+      prismaMock.recipe.update.mockResolvedValue(recipeRecord());
+
+      await service.update("recipe-id", { preparationText: "1. Whisk.\n2. Fry." }, author);
+
+      const { data } = prismaMock.recipe.update.mock.calls[0][0];
+      expect(data.steps).toEqual(["Whisk.", "Fry."]);
+      expect(data.ingredients).toBeUndefined();
+      expect(data.photoUrl).toBeUndefined();
+      expect(mediaMock.saveImage).not.toHaveBeenCalled();
+      expect(mediaMock.deleteImage).not.toHaveBeenCalled();
+    });
+
+    it("lets the author remove their own recipe", async () => {
+      prismaMock.recipe.findUnique.mockResolvedValue(ownedRecipe);
+      await service.remove("recipe-id", author);
+      expect(prismaMock.recipe.delete).toHaveBeenCalledWith({ where: { id: "recipe-id" } });
+    });
+
+    it("forbids other users from removing a recipe", async () => {
+      prismaMock.recipe.findUnique.mockResolvedValue(ownedRecipe);
+      await expect(service.remove("recipe-id", stranger)).rejects.toThrow(ForbiddenException);
+      expect(prismaMock.recipe.delete).not.toHaveBeenCalled();
+    });
+
+    it("does not like or save a recipe that does not exist", async () => {
+      prismaMock.recipe.findUnique.mockResolvedValue(null);
+      await expect(service.like("missing", stranger.id)).rejects.toThrow(NotFoundException);
+      await expect(service.save("missing", stranger.id)).rejects.toThrow(NotFoundException);
+      expect(prismaMock.recipeLike.upsert).not.toHaveBeenCalled();
+      expect(prismaMock.savedRecipe.upsert).not.toHaveBeenCalled();
+    });
+
+    it("removes a save and returns an empty saved list", async () => {
+      prismaMock.recipe.findUnique.mockResolvedValue(ownedRecipe);
+      await expect(service.unsave("recipe-id", stranger.id)).resolves.toEqual({ isSaved: false });
+      expect(prismaMock.savedRecipe.deleteMany).toHaveBeenCalledWith({
+        where: { userId: stranger.id, recipeId: "recipe-id" },
+      });
+
+      prismaMock.savedRecipe.findMany.mockResolvedValue([]);
+      await expect(service.findSaved(stranger.id)).resolves.toEqual([]);
+    });
+  });
 });

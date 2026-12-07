@@ -4,8 +4,7 @@
 /build
 
 # media files
-/media/ingredients/*
-/media/cocktails/*
+/media/*
 
 # Logs
 logs

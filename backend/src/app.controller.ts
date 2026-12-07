@@ -17,7 +17,7 @@ export class AppController {
   })
   getHello(): {
     title: string;
-    authors: string;
+    authors: string[];
   } {
     return this.appService.getHello();
   }

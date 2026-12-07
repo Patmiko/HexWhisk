@@ -1,36 +1,28 @@
-import type { App } from "supertest/types";
+import request from "supertest";
 
 import type { INestApplication } from "@nestjs/common";
-import type { TestingModule } from "@nestjs/testing";
-import { Test } from "@nestjs/testing";
 
-import { AppModule } from "./../src/app.module";
-import { cleanDatabase } from "./clean-database";
-import { seedDatabase } from "./seed-database";
+import { createTestApp } from "./helpers";
+
+jest.setTimeout(20_000);
 
 describe("AppController (e2e)", () => {
-  let app: INestApplication<App>;
+  let app: INestApplication;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
-    await cleanDatabase();
-    await seedDatabase();
-  });
-
-  afterEach(async () => {
-    await app.close();
+  beforeAll(async () => {
+    app = await createTestApp();
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  it("/ (GET)", () => {
-    expect(app.getHttpServer()).toBeDefined();
+  it("GET / answers with the API title (and status 418, on purpose)", async () => {
+    const res = await request(app.getHttpServer()).get("/").expect(418);
+    expect(res.body).toMatchObject({ title: "HexWhisk API" });
+  });
+
+  it("serves the Swagger docs at /api", async () => {
+    await request(app.getHttpServer()).get("/api").expect(200);
   });
 });

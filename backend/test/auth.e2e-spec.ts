@@ -1,15 +1,10 @@
 import request from "supertest";
 
 import type { INestApplication } from "@nestjs/common";
-import { ValidationPipe } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { Test } from "@nestjs/testing";
 
-import { AppModule } from "../src/app.module";
-import { AuthService } from "../src/auth/auth.service";
-import { EmailService } from "../src/email/email.service";
-import { UserService } from "../src/user/user.service";
 import { cleanDatabase } from "./clean-database";
+import { createEmailServiceMock, createTestApp } from "./helpers";
 import { seedDatabase } from "./seed-database";
 
 jest.setTimeout(9999);
@@ -17,28 +12,17 @@ jest.setTimeout(9999);
 describe("AuthController (e2e)", () => {
   let app: INestApplication;
   let jwt: JwtService;
-  let authService: AuthService;
-  let userService: UserService;
-  let emailService: EmailService;
+
+  // No real emails are sent in tests: the app gets this fake EmailService instead.
+  const emailServiceMock = createEmailServiceMock();
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, forbidUnknownValues: true }),
-    );
-    await app.init();
-
-    jwt = moduleRef.get(JwtService);
-    authService = moduleRef.get(AuthService);
-    userService = moduleRef.get(UserService);
-    emailService = moduleRef.get(EmailService);
+    app = await createTestApp(emailServiceMock);
+    jwt = app.get(JwtService);
   });
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     await cleanDatabase();
     await seedDatabase();
   });
@@ -57,7 +41,7 @@ describe("AuthController (e2e)", () => {
       const res = await request(app.getHttpServer())
         .post("/auth/register")
         .send({
-          email: "Grzybtest@gmail.com",
+          email: "newcook@hexwhisk.app",
           password: "password",
         })
         .expect(201);
@@ -65,7 +49,25 @@ describe("AuthController (e2e)", () => {
       expect(res.body.message).toBe(
         "The verification email has been sent to the provided email. Please check you mailbox",
       );
+      expect(emailServiceMock.sendVerificationMail).toHaveBeenCalledWith(
+        "newcook@hexwhisk.app",
+        expect.stringContaining("/auth/verify-email?token="),
+      );
     }, 9999);
+
+    it("should give the new user a handle and keep them unverified", async () => {
+      await request(app.getHttpServer())
+        .post("/auth/register")
+        .send({ email: "newcook@hexwhisk.app", password: "password" })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post("/auth/login")
+        .send({ email: "newcook@hexwhisk.app", password: "password" })
+        .expect(401);
+
+      await request(app.getHttpServer()).get("/profiles/newcook").expect(200);
+    });
 
     it("should fail if email already exists", async () => {
       await request(app.getHttpServer())
@@ -134,6 +136,19 @@ describe("AuthController (e2e)", () => {
         .expect(200);
 
       expect(res.body.message).toContain("link has been sent");
+      expect(emailServiceMock.sendPasswordResetMail).not.toHaveBeenCalled();
+    });
+
+    it("should send a reset link to an existing user", async () => {
+      await request(app.getHttpServer())
+        .post("/auth/forgot-password")
+        .send({ email: testUser.email })
+        .expect(200);
+
+      expect(emailServiceMock.sendPasswordResetMail).toHaveBeenCalledWith(
+        testUser.email,
+        expect.stringContaining("/reset-password/"),
+      );
     });
   });
 

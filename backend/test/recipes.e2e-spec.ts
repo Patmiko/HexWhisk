@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import request from "supertest";
 
@@ -224,6 +225,176 @@ describe("Recipes (e2e)", () => {
         .set("Authorization", `Bearer ${moderatorToken}`)
         .expect(204);
       await request(app.getHttpServer()).get(`/recipes/${createdId}`).expect(404);
+    });
+  });
+
+  describe("more cases", () => {
+    const testImage = path.join(__dirname, "media", "test-image.png");
+    const missingId = "00000000-0000-4000-8000-999999999999";
+    const fileOf = (photoUrl: string) => path.join(process.cwd(), photoUrl);
+
+    it("treats an invalid token as a visitor instead of failing", async () => {
+      const res = await request(app.getHttpServer())
+        .get("/recipes")
+        .set("Authorization", "Bearer not-a-real-token")
+        .expect(200);
+      expect(res.body.length).toBeGreaterThan(0);
+      expect(res.body.every((recipe: { isLiked: boolean }) => !recipe.isLiked)).toBe(true);
+    });
+
+    it("paginates with limit and offset", async () => {
+      const first = await request(app.getHttpServer()).get("/recipes?sort=quickest&limit=2").expect(200);
+      const second = await request(app.getHttpServer())
+        .get("/recipes?sort=quickest&limit=2&offset=1")
+        .expect(200);
+      expect(first.body).toHaveLength(2);
+      expect(second.body).toHaveLength(2);
+      expect(second.body[0].id).toBe(first.body[1].id);
+    });
+
+    it("filters by author and validates the filter", async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/recipes?authorId=${SAMPLE_USERS.jules.id}`)
+        .expect(200);
+      expect(res.body).toHaveLength(3);
+      expect(res.body.every((recipe: { creator: { handle: string } }) => recipe.creator.handle === "julespark")).toBe(true);
+
+      await request(app.getHttpServer()).get("/recipes?authorId=nope").expect(400);
+      await request(app.getHttpServer()).get("/recipes?limit=101").expect(400);
+    });
+
+    it("needs sign-in and an existing recipe to like or save", async () => {
+      await request(app.getHttpServer()).post(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}/like`).expect(401);
+      await request(app.getHttpServer()).get("/recipes/saved").expect(401);
+      await request(app.getHttpServer())
+        .post(`/recipes/${missingId}/like`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(404);
+      await request(app.getHttpServer())
+        .post(`/recipes/${missingId}/save`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(404);
+    });
+
+    it("replaces ingredients and steps on edit, and lets the author delete", async () => {
+      const created = await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({
+          title: "Soft eggs",
+          servings: 1,
+          cookTimeMinutes: 6,
+          ingredientsText: "2 eggs",
+          preparationText: "Boil.",
+        })
+        .expect(201);
+
+      const edited = await request(app.getHttpServer())
+        .patch(`/recipes/${created.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ ingredientsText: "3 eggs\n1 tsp salt", preparationText: "1. Whisk.\n2. Fry." })
+        .expect(200);
+      expect(edited.body.ingredients).toEqual([
+        { amount: 3, unit: "piece", name: "eggs" },
+        { amount: 1, unit: "tsp", name: "salt" },
+      ]);
+      expect(edited.body.steps).toEqual(["Whisk.", "Fry."]);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${created.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+      await request(app.getHttpServer()).get(`/recipes/${created.body.id}`).expect(404);
+    });
+
+    it("stores the photo file, replaces it on edit and removes it on delete", async () => {
+      const created = await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("title", "Photo test")
+        .field("servings", "1")
+        .field("cookTimeMinutes", "5")
+        .field("ingredientsText", "1 egg")
+        .field("preparationText", "Cook.")
+        .attach("photo", testImage)
+        .expect(201);
+      const firstUrl: string = created.body.photoUrl;
+      expect(fs.existsSync(fileOf(firstUrl))).toBe(true);
+
+      const edited = await request(app.getHttpServer())
+        .patch(`/recipes/${created.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .attach("photo", testImage)
+        .expect(200);
+      const secondUrl: string = edited.body.photoUrl;
+      expect(secondUrl).not.toBe(firstUrl);
+      expect(fs.existsSync(fileOf(firstUrl))).toBe(false);
+      expect(fs.existsSync(fileOf(secondUrl))).toBe(true);
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${created.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+      expect(fs.existsSync(fileOf(secondUrl))).toBe(false);
+    });
+
+    it("rejects a photo that is not an image", async () => {
+      await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .field("title", "Bad photo")
+        .field("servings", "1")
+        .field("cookTimeMinutes", "5")
+        .field("ingredientsText", "1 egg")
+        .field("preparationText", "Cook.")
+        .attach("photo", Buffer.from("not an image"), "notes.txt")
+        .expect(400);
+    });
+  });
+  describe("form validation", () => {
+    const validRecipe = {
+      title: "Plain rice",
+      servings: 2,
+      cookTimeMinutes: 15,
+      ingredientsText: "200 g rice",
+      preparationText: "Cook the rice.",
+    };
+
+    it("accepts a valid difficulty", async () => {
+      const res = await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ ...validRecipe, difficulty: "hard" })
+        .expect(201);
+      expect(res.body.difficulty).toBe("hard");
+
+      await request(app.getHttpServer())
+        .delete(`/recipes/${res.body.id}`)
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(204);
+    });
+
+    it.each([
+      ["an unknown difficulty", { difficulty: "extreme" }],
+      ["an unknown tag", { tags: ["crunchy"] }],
+      ["too many servings", { servings: 51 }],
+      ["a cook time over a day", { cookTimeMinutes: 1441 }],
+      ["negative calories", { calories: -1 }],
+      ["an unknown field", { rating: 5 }],
+    ])("rejects %s", async (_case, override) => {
+      await request(app.getHttpServer())
+        .post("/recipes")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .send({ ...validRecipe, ...override })
+        .expect(400);
+    });
+
+    it("rejects an invalid difficulty on edit", async () => {
+      await request(app.getHttpServer())
+        .patch(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}`)
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send({ difficulty: "extreme" })
+        .expect(400);
     });
   });
 });
