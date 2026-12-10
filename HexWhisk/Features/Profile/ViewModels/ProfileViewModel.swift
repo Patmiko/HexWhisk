@@ -15,16 +15,13 @@ final class ProfileViewModel {
 
     private let logger = Logger.app("Profile")
 
-    func load(using service: any RecipeService) async {
+    func load(profiles: any ProfileService, recipes: any RecipeService) async {
         guard state.value == nil else { return }
         do {
-            async let profile = service.fetchCurrentProfile()
-            async let recipes = service.fetchRecipes()
-            async let activity = service.fetchActivity()
-
-            let loadedProfile = try await profile
-            let ownRecipes = try await recipes.filter { $0.creator.id == loadedProfile.creator.id }
-            state = .loaded(ProfileContent(profile: loadedProfile, recipes: ownRecipes, activity: try await activity))
+            async let activity = profiles.fetchActivity()
+            let profile = try await profiles.fetchMine()
+            let ownRecipes = try await recipes.fetchRecipes(RecipeQuery(authorID: profile.creator.id))
+            state = .loaded(ProfileContent(profile: profile, recipes: ownRecipes, activity: try await activity))
         } catch is CancellationError {
             return
         } catch {

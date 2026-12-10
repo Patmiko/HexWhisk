@@ -5,10 +5,14 @@
 //  Created by Patryk Mikołajewicz on 10/12/2026.
 //
 
+
 import Foundation
 import Synchronization
 
-/// Answers `URLSession` requests from a closure, so `APIClient` can be tested without a server.
+/// Answers `URLSession` requests from closures, so `APIClient` can be tested without a server.
+///
+/// Each `StubServer` registers itself under its own made-up host, so suites running in parallel
+/// never see each other's requests.
 final class StubURLProtocol: URLProtocol {
     struct Stub: Sendable {
         var statusCode = 200
@@ -19,21 +23,19 @@ final class StubURLProtocol: URLProtocol {
 
     typealias Handler = @Sendable (URLRequest) -> Stub
 
-    private static let handler = Mutex<Handler?>(nil)
-    private static let requests = Mutex<[URLRequest]>([])
-
-    /// A session whose requests are answered by `handler`.
-    static func session(answering handler: @escaping Handler) -> URLSession {
-        self.handler.withLock { $0 = handler }
-        requests.withLock { $0.removeAll() }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        return URLSession(configuration: configuration)
+    private struct Route {
+        let handler: Handler
+        var requests: [URLRequest] = []
     }
 
-    /// Requests the stub has received since the last `session(answering:)`.
-    static var receivedRequests: [URLRequest] {
-        requests.withLock { $0 }
+    private static let routes = Mutex<[String: Route]>([:])
+
+    static func register(host: String, handler: @escaping Handler) {
+        routes.withLock { $0[host] = Route(handler: handler) }
+    }
+
+    static func requests(for host: String) -> [URLRequest] {
+        routes.withLock { $0[host]?.requests ?? [] }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -41,9 +43,14 @@ final class StubURLProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        Self.requests.withLock { $0.append(request) }
-        guard let handler = Self.handler.withLock({ $0 }), let url = request.url else {
-            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+        let request = Self.withBody(request)
+        guard let url = request.url, let host = url.host(),
+              let handler = Self.routes.withLock({ routes -> Handler? in
+                  routes[host]?.requests.append(request)
+                  return routes[host]?.handler
+              })
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
         let stub = handler(request)
@@ -61,4 +68,21 @@ final class StubURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+
+    /// `URLSession` hands protocols the body as a stream; read it back into `httpBody` so tests can inspect it.
+    private static func withBody(_ request: URLRequest) -> URLRequest {
+        guard request.httpBody == nil, let stream = request.httpBodyStream else { return request }
+        var request = request
+        var body = Data()
+        stream.open()
+        defer { stream.close() }
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            body.append(buffer, count: count)
+        }
+        request.httpBody = body
+        return request
+    }
 }

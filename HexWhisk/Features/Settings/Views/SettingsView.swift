@@ -17,7 +17,7 @@ struct SettingsView: View {
     @AppStorage(AppStorageKey.isNotifyingTonightsObsession) private var isNotifyingTonightsObsession = AppStorageDefault.isNotifyingTonightsObsession
     @AppStorage(AppStorageKey.isProfilePublic) private var isProfilePublic = AppStorageDefault.isProfilePublic
 
-    @Environment(\.recipeService) private var recipeService
+    @Environment(\.profileService) private var profileService
     @Environment(\.dismiss) private var dismiss
     @State private var profile: CreatorProfile?
     @State private var isConfirmingDelete = false
@@ -100,7 +100,7 @@ struct SettingsView: View {
                 Text("Your recipes, comments and saved recipes will be removed. This can’t be undone.")
             }
             .task {
-                profile = try? await recipeService.fetchCurrentProfile()
+                profile = try? await profileService.fetchMine()
             }
         }
         .preferredColorScheme(isDarkModeEnabled ? .dark : .light)

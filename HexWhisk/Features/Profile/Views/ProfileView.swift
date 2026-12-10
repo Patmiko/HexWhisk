@@ -9,18 +9,19 @@ import SwiftUI
 
 struct ProfileView: View {
     @Environment(\.recipeService) private var recipeService
+    @Environment(\.profileService) private var profileService
     @Environment(AppRouter.self) private var router
     @State private var viewModel = ProfileViewModel()
 
     var body: some View {
         BaseScreenView(title: AppTab.profile.navigationTitle) {
             LoadStateView(state: viewModel.state) {
-                await viewModel.load(using: recipeService)
+                await viewModel.load(profiles: profileService, recipes: recipeService)
             } content: { content in
                 profile(content)
             }
             .task {
-                await viewModel.load(using: recipeService)
+                await viewModel.load(profiles: profileService, recipes: recipeService)
             }
         }
     }

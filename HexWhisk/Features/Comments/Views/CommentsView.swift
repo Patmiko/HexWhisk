@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct CommentsView: View {
-    @Environment(\.recipeService) private var recipeService
+    @Environment(\.commentService) private var commentService
     @State private var viewModel: CommentsViewModel
     @FocusState private var isComposerFocused: Bool
 
@@ -24,7 +24,7 @@ struct CommentsView: View {
                 .padding(.bottom, 12)
 
             LoadStateView(state: viewModel.state) {
-                await viewModel.load(using: recipeService)
+                await viewModel.load(using: commentService)
             } content: { comments in
                 commentList(comments)
             }
@@ -36,7 +36,7 @@ struct CommentsView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task {
-            await viewModel.load(using: recipeService)
+            await viewModel.load(using: commentService)
         }
     }
 
@@ -119,7 +119,7 @@ struct CommentsView: View {
                     }
 
                 Button("Send", systemImage: "arrow.up") {
-                    Task { await viewModel.send(using: recipeService) }
+                    Task { await viewModel.send(using: commentService) }
                 }
                 .labelStyle(.iconOnly)
                 .font(.subheadline.weight(.semibold))

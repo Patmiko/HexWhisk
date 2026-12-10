@@ -75,6 +75,13 @@ final class ShareRecipeViewModel {
             && !isSharing
     }
 
+    /// The non-empty, trimmed lines of a multi-line field.
+    private static func lines(in text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
     /// A whole number from user input, or `nil` when it isn't one or falls outside `range`.
     private static func number(from text: String, in range: ClosedRange<Int>) -> Int? {
         guard let value = Int(text.trimmingCharacters(in: .whitespaces)), range.contains(value) else {
@@ -129,12 +136,12 @@ final class ShareRecipeViewModel {
             servings: servings,
             cookTimeMinutes: cookTimeMinutes,
             tags: selectedTags,
-            ingredientsText: ingredientsText,
-            preparationText: preparationText,
+            ingredients: Self.lines(in: ingredientsText).map { Ingredient(amount: nil, unit: .pieces, name: $0) },
+            steps: Self.lines(in: preparationText),
             nutritionPerServing: nutritionPerServing
         )
         do {
-            try await service.shareRecipe(draft)
+            _ = try await service.shareRecipe(draft)
             return true
         } catch {
             logger.error("Sharing a recipe failed: \(error.localizedDescription)")

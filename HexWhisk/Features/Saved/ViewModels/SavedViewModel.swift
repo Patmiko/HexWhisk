@@ -42,7 +42,7 @@ final class SavedViewModel {
     func load(using service: any RecipeService) async {
         guard state.value == nil else { return }
         do {
-            state = .loaded(try await service.fetchRecipes())
+            state = .loaded(try await service.fetchRecipes(RecipeQuery()))
         } catch is CancellationError {
             return
         } catch {

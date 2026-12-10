@@ -32,7 +32,7 @@ final class CommentsViewModel {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
     }
 
-    func load(using service: any RecipeService) async {
+    func load(using service: any CommentService) async {
         do {
             state = .loaded(try await service.fetchComments(for: recipe.id))
         } catch is CancellationError {
@@ -64,7 +64,7 @@ final class CommentsViewModel {
         state = .loaded(comments)
     }
 
-    func send(using service: any RecipeService) async {
+    func send(using service: any CommentService) async {
         guard canSend, var comments = state.value else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true

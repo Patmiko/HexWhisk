@@ -33,7 +33,7 @@ final class DiscoverViewModel {
 
     func load(using service: any RecipeService) async {
         do {
-            state = .loaded(try await service.fetchRecipes())
+            state = .loaded(try await service.fetchRecipes(RecipeQuery()))
         } catch is CancellationError {
             return
         } catch {
