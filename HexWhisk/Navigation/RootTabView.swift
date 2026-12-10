@@ -56,4 +56,5 @@ struct RootTabView: View {
 
 #Preview {
     RootTabView()
+        .environment(SessionStore.preview(isLoggedIn: false))
 }

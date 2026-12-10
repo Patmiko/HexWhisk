@@ -47,7 +47,7 @@ struct APIClientTests {
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
-    @Test func reportsAnEndedSessionOnlyWhenATokenWasSent() async throws {
+    @Test func reportsAnEndedSessionOnlyForSignedInRequests() async throws {
         var endedSessions = 0
         let server = StubServer(token: "expired") { _ in
             .init(statusCode: 401, body: Data(#"{"statusCode":401,"message":"Unauthorized"}"#.utf8))
@@ -59,11 +59,18 @@ struct APIClientTests {
         }
         #expect(endedSessions == 1)
 
-        server.tokens.accessToken = nil
+        // A wrong password on the login screen is not an ended session.
         await #expect(throws: APIError.self) {
-            try await server.client.send(APIRequest(method: .post, path: "/auth/login"))
+            try await server.client.send(APIRequest(method: .post, path: "/auth/login", sendsAccessToken: false))
         }
         #expect(endedSessions == 1)
+
+        // An expired token is never sent, but the 401 still ends the session.
+        server.tokens.accessToken = nil
+        await #expect(throws: APIError.self) {
+            try await server.client.send(APIRequest(path: "/recipes/saved"))
+        }
+        #expect(endedSessions == 2)
     }
 
     @Test func joinsValidationMessages() async throws {

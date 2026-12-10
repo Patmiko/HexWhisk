@@ -45,7 +45,7 @@ flowchart LR
 | **OSLog** (`Logger`) | Error logging | Structured logs in Console.app with a category per feature, used instead of `print()`. |
 | **Foundation `Measurement`** | Ingredient unit conversion (metric/imperial) | Correct unit math and locale-aware formatting for free. |
 | **PhotosUI** (`PhotosPicker`) | Choosing a recipe cover photo | System picker that doesn't need photo-library permission. |
-| **AuthenticationServices** | "Continue with Apple" button | Native Sign in with Apple UI (button only for now). |
+| **Security** (Keychain) | Storing the access token | Survives app restarts and isn't readable like `UserDefaults`. |
 | **`@AppStorage`** (UserDefaults) | Settings: dark mode, units, servings, notifications, privacy | Small key-value settings don't need a database. |
 | **Asset catalog** | Brand colors (`Club*`), sample photos, avatars, icon | Colors have light and dark variants. Assets are referenced by name. |
 
@@ -271,5 +271,5 @@ The backend was designed around the app's models. Field names in responses match
 
 ## Known limitations
 
-- **iOS:** no unit test target yet. The ViewModels are written to be testable with Swift Testing and a fake `RecipeService`. Sign in with Apple is a button only.
+- **iOS:** signing in is by email and password only (Sign in with Apple was removed). The access token lasts an hour and can't be refreshed, so the user logs in again after it expires.
 - **Backend:** uploaded files live on the server's disk (`./media`). Production should move them to object storage (S3, R2, Supabase Storage). The rate limiter is in-memory per process. Environment variables aren't validated at startup. Videos aren't transcoded, so the app must send a thumbnail. More in [`backend/README.md`](backend/README.md#known-issues).

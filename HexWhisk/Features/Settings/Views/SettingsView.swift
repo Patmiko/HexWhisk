@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage(AppStorageKey.isProfilePublic) private var isProfilePublic = AppStorageDefault.isProfilePublic
 
     @Environment(\.profileService) private var profileService
+    @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var profile: CreatorProfile?
     @State private var isConfirmingDelete = false
@@ -65,6 +66,7 @@ struct SettingsView: View {
 
                 Section {
                     Button("Log out") {
+                        session.logout()
                         dismiss()
                     }
                     .frame(maxWidth: .infinity)
@@ -133,4 +135,5 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
+        .environment(SessionStore.preview())
 }

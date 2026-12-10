@@ -26,8 +26,6 @@ struct LoginPromptPanel: View {
                     open(.login)
                 }
 
-                ContinueWithAppleButton(height: 46)
-
                 HStack(spacing: 4) {
                     Text("No account?")
                         .foregroundStyle(Color.clubInk)

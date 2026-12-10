@@ -12,7 +12,8 @@ import OSLog
 /// and decodes the JSON answer. Services use it; views and view models never do.
 final class APIClient {
     let configuration: APIConfiguration
-    /// Called when a request that carried a token gets `401`, meaning the session has ended.
+    /// Called when a signed-in request gets `401`, meaning the session has ended (or the token had
+    /// already expired, so none was sent). Sign-in requests (`sendsAccessToken == false`) never call it.
     var onUnauthorized: (() -> Void)?
 
     private let session: URLSession
@@ -65,7 +66,7 @@ final class APIClient {
 
         guard (200..<300).contains(httpResponse.statusCode) else {
             let error = error(for: httpResponse, data: data)
-            if case .unauthorized = error, token != nil {
+            if case .unauthorized = error, request.sendsAccessToken {
                 onUnauthorized?()
             }
             throw error
