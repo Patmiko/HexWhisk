@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @Environment(SessionStore.self) private var session
     @State private var router = AppRouter()
     @State private var savedRecipes = SavedRecipesStore()
 
@@ -46,8 +47,15 @@ struct RootTabView: View {
                 ShareRecipeView()
             }
         }
-        .fullScreenCover(item: $router.presentedAuthRoute) { route in
+        .fullScreenCover(item: $router.presentedAuthRoute) {
+            router.finishAuth(session)
+        } content: { route in
             AuthFlowView(startRoute: route)
+        }
+        .onChange(of: session.hasExpired) { _, hasExpired in
+            guard hasExpired else { return }
+            session.hasExpired = false
+            router.showLoginPrompt()
         }
         .environment(router)
         .environment(savedRecipes)

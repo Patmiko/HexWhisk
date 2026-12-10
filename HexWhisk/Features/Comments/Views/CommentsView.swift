@@ -8,11 +8,16 @@
 import SwiftUI
 
 struct CommentsView: View {
+    /// Called when a logged-out user tries to comment, reply or like. Reading stays open to guests.
+    let onLoginRequired: () -> Void
+
     @Environment(\.commentService) private var commentService
+    @Environment(SessionStore.self) private var session
     @State private var viewModel: CommentsViewModel
     @FocusState private var isComposerFocused: Bool
 
-    init(recipe: Recipe) {
+    init(recipe: Recipe, onLoginRequired: @escaping () -> Void) {
+        self.onLoginRequired = onLoginRequired
         _viewModel = State(initialValue: CommentsViewModel(recipe: recipe))
     }
 
@@ -30,7 +35,11 @@ struct CommentsView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            composer
+            if session.isLoggedIn {
+                composer
+            } else {
+                joinPrompt
+            }
         }
         .background(Color.clubBackground.ignoresSafeArea())
         .presentationDetents([.medium, .large])
@@ -64,15 +73,17 @@ struct CommentsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(comments) { comment in
                         CommentRow(comment: comment) {
-                            viewModel.toggleLike(comment.id)
+                            whenLoggedIn { viewModel.toggleLike(comment.id) }
                         } onReply: {
-                            viewModel.reply(to: comment)
-                            isComposerFocused = true
+                            whenLoggedIn {
+                                viewModel.reply(to: comment)
+                                isComposerFocused = true
+                            }
                         }
 
                         ForEach(comment.replies) { reply in
                             CommentRow(comment: reply, isReply: true) {
-                                viewModel.toggleLike(reply.id)
+                                whenLoggedIn { viewModel.toggleLike(reply.id) }
                             }
                             .padding(.leading, 12)
                             .overlay(alignment: .leading) {
@@ -89,6 +100,24 @@ struct CommentsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+    }
+
+    private func whenLoggedIn(_ action: () -> Void) {
+        if session.isLoggedIn {
+            action()
+        } else {
+            onLoginRequired()
+        }
+    }
+
+    private var joinPrompt: some View {
+        ClubPrimaryButton(title: "Log in to join the chatter", action: onLoginRequired)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.clubBackground)
+            .overlay(alignment: .top) {
+                Divider()
+            }
     }
 
     private var composer: some View {
@@ -142,6 +171,7 @@ struct CommentsView: View {
 #Preview {
     Text("Recipe")
         .sheet(isPresented: .constant(true)) {
-            CommentsView(recipe: SampleData.misoNoodles)
+            CommentsView(recipe: SampleData.misoNoodles) {}
         }
+        .environment(SessionStore.preview(isLoggedIn: false))
 }

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct NavigationMenuPanel: View {
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
 
     var body: some View {
         VStack(spacing: 14) {
@@ -30,7 +31,9 @@ struct NavigationMenuPanel: View {
                 tabAction(for: .saved)
                 NavigationMenuQuickAction(title: "Share", systemImage: "plus") {
                     router.presentedOverlay = nil
-                    router.presentedSheet = .shareRecipe
+                    router.requireLogin(session) {
+                        router.presentedSheet = .shareRecipe
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -63,4 +66,5 @@ struct NavigationMenuPanel: View {
     NavigationMenuPanel()
         .padding(20)
         .environment(AppRouter())
+        .environment(SessionStore.preview())
 }

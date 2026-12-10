@@ -41,8 +41,7 @@ struct LoginPromptPanel: View {
     }
 
     private func open(_ route: AuthRoute) {
-        router.presentedOverlay = nil
-        router.presentedAuthRoute = route
+        router.openAuth(route)
     }
 }
 

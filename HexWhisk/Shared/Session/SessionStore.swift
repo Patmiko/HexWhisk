@@ -20,6 +20,9 @@ final class SessionStore {
     private(set) var profile: CreatorProfile?
     /// `true` after the session ended on its own, so the app can ask the user to log in again.
     var hasExpired = false
+    /// Goes up on every login and logout. Screens that show the user's own data reload when it changes,
+    /// so they never keep showing the previous account.
+    private(set) var generation = 0
 
     private let tokens: any TokenStore
     private let auth: any AuthService
@@ -46,6 +49,7 @@ final class SessionStore {
         try tokens.save(token)
         isLoggedIn = true
         hasExpired = false
+        generation += 1
         logger.info("Logged in")
         await reloadProfile()
     }
@@ -54,6 +58,7 @@ final class SessionStore {
         tokens.clear()
         isLoggedIn = false
         profile = nil
+        generation += 1
         logger.info("Logged out")
     }
 

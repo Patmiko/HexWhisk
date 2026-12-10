@@ -11,17 +11,26 @@ struct ProfileView: View {
     @Environment(\.recipeService) private var recipeService
     @Environment(\.profileService) private var profileService
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
     @State private var viewModel = ProfileViewModel()
 
     var body: some View {
         BaseScreenView(title: AppTab.profile.navigationTitle) {
-            LoadStateView(state: viewModel.state) {
-                await viewModel.load(profiles: profileService, recipes: recipeService)
-            } content: { content in
-                profile(content)
-            }
-            .task {
-                await viewModel.load(profiles: profileService, recipes: recipeService)
+            if session.isLoggedIn {
+                LoadStateView(state: viewModel.state) {
+                    await viewModel.load(profiles: profileService, recipes: recipeService)
+                } content: { content in
+                    profile(content)
+                }
+                .task(id: session.generation) {
+                    await viewModel.loadIfNeeded(for: session.generation, profiles: profileService, recipes: recipeService)
+                }
+            } else {
+                LoginRequiredView(
+                    title: "Your kitchen awaits",
+                    systemImage: "person.crop.circle",
+                    message: "Log in to see your recipes, followers and activity."
+                )
             }
         }
     }
@@ -124,4 +133,5 @@ struct ProfileView: View {
     ProfileView()
         .environment(AppRouter())
         .environment(SavedRecipesStore())
+        .environment(SessionStore.preview())
 }

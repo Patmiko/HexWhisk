@@ -111,4 +111,6 @@ struct RecipeSearchView: View {
         RecipeSearchView(route: RecipeSearchRoute(query: "noodles", tag: .vegetarian))
     }
     .environment(SavedRecipesStore())
+    .environment(AppRouter())
+    .environment(SessionStore.preview())
 }

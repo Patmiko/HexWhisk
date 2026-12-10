@@ -12,7 +12,7 @@ struct LoginPromptOverlay: View {
 
     var body: some View {
         DimmedOverlay {
-            router.presentedOverlay = nil
+            router.dismissLoginPrompt()
         } content: {
             LoginPromptPanel()
         }

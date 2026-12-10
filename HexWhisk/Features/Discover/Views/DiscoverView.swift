@@ -10,6 +10,7 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(\.recipeService) private var recipeService
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
     @State private var viewModel = DiscoverViewModel()
     @State private var searchRoute: RecipeSearchRoute?
 
@@ -26,7 +27,9 @@ struct DiscoverView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Share a recipe", systemImage: "plus") {
-                        router.presentedSheet = .shareRecipe
+                        router.requireLogin(session) {
+                            router.presentedSheet = .shareRecipe
+                        }
                     }
                 }
             }
@@ -102,4 +105,5 @@ struct DiscoverView: View {
     DiscoverView()
         .environment(AppRouter())
         .environment(SavedRecipesStore())
+        .environment(SessionStore.preview())
 }

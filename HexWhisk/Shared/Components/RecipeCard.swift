@@ -12,6 +12,8 @@ struct RecipeCard: View {
     let recipe: Recipe
 
     @Environment(SavedRecipesStore.self) private var savedRecipes
+    @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
 
     var body: some View {
         NavigationLink(value: recipe) {
@@ -53,7 +55,9 @@ struct RecipeCard: View {
     private var bookmarkButton: some View {
         let isSaved = savedRecipes.isSaved(recipe)
         return Button(isSaved ? "Remove from saved" : "Save recipe", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
-            savedRecipes.toggle(recipe)
+            router.requireLogin(session) {
+                savedRecipes.toggle(recipe)
+            }
         }
         .labelStyle(.iconOnly)
         .padding(20)
@@ -68,4 +72,6 @@ struct RecipeCard: View {
             .background(Color.clubBackground)
     }
     .environment(SavedRecipesStore())
+    .environment(AppRouter())
+    .environment(SessionStore.preview())
 }

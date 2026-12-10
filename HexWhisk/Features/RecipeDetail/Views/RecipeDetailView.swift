@@ -9,6 +9,8 @@ import SwiftUI
 
 struct RecipeDetailView: View {
     @Environment(SavedRecipesStore.self) private var savedRecipes
+    @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
     @State private var viewModel: RecipeDetailViewModel
     @State private var isShowingComments = false
 
@@ -64,7 +66,13 @@ struct RecipeDetailView: View {
             }
         }
         .sheet(isPresented: $isShowingComments) {
-            CommentsView(recipe: recipe)
+            CommentsView(recipe: recipe) {
+                // The prompt can't show over this sheet, so close it and reopen the comments after login.
+                isShowingComments = false
+                router.requireLogin(session) {
+                    isShowingComments = true
+                }
+            }
         }
     }
 
@@ -157,7 +165,9 @@ struct RecipeDetailView: View {
     @ViewBuilder
     private var socialActions: some View {
         Button {
-            viewModel.toggleLike()
+            router.requireLogin(session) {
+                viewModel.toggleLike()
+            }
         } label: {
             Label("\(viewModel.likeCount)", systemImage: viewModel.isLiked ? "heart.fill" : "heart")
         }
@@ -174,7 +184,9 @@ struct RecipeDetailView: View {
 
         let isSaved = savedRecipes.isSaved(recipe)
         Button {
-            savedRecipes.toggle(recipe)
+            router.requireLogin(session) {
+                savedRecipes.toggle(recipe)
+            }
         } label: {
             Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")
         }
@@ -186,4 +198,6 @@ struct RecipeDetailView: View {
         RecipeDetailView(recipe: SampleData.misoNoodles)
     }
     .environment(SavedRecipesStore())
+    .environment(AppRouter())
+    .environment(SessionStore.preview())
 }
