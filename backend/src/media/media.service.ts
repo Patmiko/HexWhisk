@@ -26,6 +26,10 @@ const EXTENSIONS: Record<MediaType, Record<string, string>> = {
   },
 };
 
+/** MIME types accepted for photos and videos, as clients should send them in each part's Content-Type. */
+export const IMAGE_MIME_TYPES = Object.keys(EXTENSIONS.image);
+export const VIDEO_MIME_TYPES = Object.keys(EXTENSIONS.video);
+
 const MAX_BYTES: Record<MediaType, number> = {
   image: MAX_IMAGE_BYTES,
   video: MAX_VIDEO_BYTES,

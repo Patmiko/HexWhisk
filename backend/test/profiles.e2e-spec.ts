@@ -6,7 +6,7 @@ import type { INestApplication } from "@nestjs/common";
 
 import { cleanDatabase } from "./clean-database";
 import { createTestApp, loginAs } from "./helpers";
-import { SAMPLE_USERS, seedDatabase } from "./seed-database";
+import { SAMPLE_PASSWORD, SAMPLE_RECIPE_IDS, SAMPLE_USERS, seedDatabase } from "./seed-database";
 
 jest.setTimeout(20_000);
 
@@ -35,6 +35,7 @@ describe("Profiles (e2e)", () => {
 
     expect(res.body).toEqual({
       creator: { id: SAMPLE_USERS.mika.id, name: "Mika Moon", handle: "mikamoon", avatarUrl: null },
+      isPublic: true,
       email: SAMPLE_USERS.mika.email,
       location: "Tokyo, JP",
       bio: SAMPLE_USERS.mika.bio,
@@ -190,6 +191,162 @@ describe("Profiles (e2e)", () => {
 
     it("rejects unfollowing without a token", async () => {
       await request(app.getHttpServer()).delete("/profiles/mikamoon/follow").expect(401);
+    });
+  });
+
+  describe("private profiles", () => {
+    const setVisibility = async (isPublic: boolean) =>
+      request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send({ isPublic })
+        .expect(200);
+
+    afterEach(async () => {
+      await setVisibility(true);
+    });
+
+    it("shows only name, handle and avatar to guests and other cooks", async () => {
+      const updated = await setVisibility(false);
+      expect(updated.body).toMatchObject({ isPublic: false, bio: SAMPLE_USERS.mika.bio });
+
+      const limited = {
+        creator: { id: SAMPLE_USERS.mika.id, name: "Mika Moon", handle: "mikamoon", avatarUrl: null },
+        isPublic: false,
+      };
+      const asGuest = await request(app.getHttpServer()).get("/profiles/mikamoon").expect(200);
+      expect(asGuest.body).toEqual(limited);
+      const asLuna = await request(app.getHttpServer())
+        .get("/profiles/mikamoon")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(200);
+      expect(asLuna.body).toEqual(limited);
+    });
+
+    it("still shows everything to the owner and to staff", async () => {
+      await setVisibility(false);
+
+      const asOwner = await request(app.getHttpServer())
+        .get("/profiles/mikamoon")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .expect(200);
+      expect(asOwner.body).toMatchObject({ isPublic: false, recipeCount: 2 });
+
+      const moderatorToken = await loginAs(app, SAMPLE_USERS.moderator.email);
+      const asModerator = await request(app.getHttpServer())
+        .get("/profiles/mikamoon")
+        .set("Authorization", `Bearer ${moderatorToken}`)
+        .expect(200);
+      expect(asModerator.body).toMatchObject({ bio: SAMPLE_USERS.mika.bio });
+    });
+
+    it("keeps recipes public", async () => {
+      await setVisibility(false);
+      const res = await request(app.getHttpServer())
+        .get(`/recipes?authorId=${SAMPLE_USERS.mika.id}`)
+        .expect(200);
+      expect(res.body.length).toBe(2);
+    });
+
+    it("refuses new followers but lets existing ones unfollow", async () => {
+      await setVisibility(false);
+      await request(app.getHttpServer())
+        .post("/profiles/mikamoon/follow")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete("/profiles/mikamoon/follow")
+        .set("Authorization", `Bearer ${lunaToken}`)
+        .expect(200);
+    });
+
+    it("accepts visibility as multipart text and rejects other values", async () => {
+      const res = await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .field("isPublic", "false")
+        .expect(200);
+      expect(res.body.isPublic).toBe(false);
+
+      await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send({ isPublic: "maybe" })
+        .expect(400);
+      await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${mikaToken}`)
+        .send({ isPublic: null })
+        .expect(400);
+    });
+  });
+
+  // Runs last: it deletes Jules and everything Jules posted.
+  describe("deleting your account", () => {
+    let julesToken: string;
+
+    beforeAll(async () => {
+      julesToken = await loginAs(app, SAMPLE_USERS.jules.email);
+    });
+
+    it("needs sign-in and the right password", async () => {
+      await request(app.getHttpServer())
+        .delete("/profiles/me")
+        .send({ password: SAMPLE_PASSWORD })
+        .expect(401);
+      await request(app.getHttpServer())
+        .delete("/profiles/me")
+        .set("Authorization", `Bearer ${julesToken}`)
+        .send({ password: "wrong password" })
+        .expect(403);
+      await request(app.getHttpServer())
+        .delete("/profiles/me")
+        .set("Authorization", `Bearer ${julesToken}`)
+        .send({})
+        .expect(400);
+    });
+
+    it("deletes the account, its content and its files", async () => {
+      const avatar = await request(app.getHttpServer())
+        .patch("/profiles/me")
+        .set("Authorization", `Bearer ${julesToken}`)
+        .attach("avatar", path.join(__dirname, "media", "test-image.png"))
+        .expect(200);
+      const avatarFile = path.join(process.cwd(), avatar.body.creator.avatarUrl as string);
+      const comment = await request(app.getHttpServer())
+        .post(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}/comments`)
+        .set("Authorization", `Bearer ${julesToken}`)
+        .field("text", "Made it twice!")
+        .attach("images", path.join(__dirname, "media", "test-image.png"))
+        .expect(201);
+      const commentFile = path.join(process.cwd(), comment.body.images[0].url as string);
+      expect(fs.existsSync(avatarFile)).toBe(true);
+      expect(fs.existsSync(commentFile)).toBe(true);
+
+      await request(app.getHttpServer())
+        .delete("/profiles/me")
+        .set("Authorization", `Bearer ${julesToken}`)
+        .send({ password: SAMPLE_PASSWORD })
+        .expect(204);
+
+      expect(fs.existsSync(avatarFile)).toBe(false);
+      expect(fs.existsSync(commentFile)).toBe(false);
+      await request(app.getHttpServer()).get("/profiles/julespark").expect(404);
+      await request(app.getHttpServer())
+        .get(`/recipes?authorId=${SAMPLE_USERS.jules.id}`)
+        .expect(200)
+        .expect((res) => expect(res.body).toEqual([]));
+      await request(app.getHttpServer())
+        .get(`/recipes/${SAMPLE_RECIPE_IDS.misoNoodles}`)
+        .expect(200);
+      await request(app.getHttpServer())
+        .get("/profiles/me")
+        .set("Authorization", `Bearer ${julesToken}`)
+        .expect(401);
+      await request(app.getHttpServer())
+        .post("/auth/login")
+        .send({ email: SAMPLE_USERS.jules.email, password: SAMPLE_PASSWORD })
+        .expect(401);
     });
   });
 });

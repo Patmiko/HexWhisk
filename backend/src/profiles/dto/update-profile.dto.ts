@@ -1,9 +1,16 @@
 import { Transform } from "class-transformer";
-import { IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 import { ApiPropertyOptional } from "@nestjs/swagger";
 
-import { trimString } from "../../common/transforms";
+import { toBoolean, trimString } from "../../common/transforms";
 import { IsOptionalNonNull } from "../../common/validators";
 
 export class UpdateProfileDto {
@@ -42,6 +49,15 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(80)
   location?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: "false hides bio, location and counts from others. Recipes and comments stay public.",
+  })
+  @IsOptionalNonNull()
+  @Transform(toBoolean)
+  @IsBoolean()
+  isPublic?: boolean;
 
   @ApiPropertyOptional({ type: "string", format: "binary", description: "Avatar image" })
   @IsOptional()

@@ -28,6 +28,7 @@ import { OptionalAuthGuard } from "../auth/optional-auth.guard";
 import { imageUploadOptions } from "../common/image-upload";
 import { HOUR, RateLimit } from "../common/rate-limit";
 import type { UserMetadata } from "../user/dto/user-metadata";
+import { DeleteAccountDto } from "./dto/delete-account.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { ProfilesService } from "./profiles.service";
 
@@ -45,7 +46,9 @@ export class ProfilesController {
   }
 
   @Patch("me")
-  @ApiOperation({ summary: "Edit your name, handle, bio, location or avatar (`avatar` file)" })
+  @ApiOperation({
+    summary: "Edit your name, handle, bio, location, visibility (`isPublic`) or avatar (`avatar` file)",
+  })
   @ApiConsumes("multipart/form-data", "application/json")
   @ApiResponse({ status: 409, description: "Handle already taken." })
   @UseGuards(AuthGuard)
@@ -58,6 +61,18 @@ export class ProfilesController {
     @UploadedFile() avatar?: Express.Multer.File,
   ) {
     return this.profilesService.updateMine(user.id, dto, avatar);
+  }
+
+  @Delete("me")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "Delete your account and everything you posted (asks for your password)" })
+  @ApiResponse({ status: 204, description: "Account deleted." })
+  @ApiResponse({ status: 403, description: "Password is incorrect." })
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth("access-token")
+  @RateLimit(5, HOUR)
+  async deleteMine(@CurrentUser() user: UserMetadata, @Body() dto: DeleteAccountDto) {
+    await this.profilesService.deleteMine(user.id, dto.password);
   }
 
   @Delete("me/avatar")
@@ -77,17 +92,21 @@ export class ProfilesController {
   }
 
   @Get(":handle")
-  @ApiOperation({ summary: "A cook's public profile. Their recipes: GET /recipes?authorId=<creator.id>" })
+  @ApiOperation({
+    summary:
+      "A cook's profile. Private profiles show only `creator` and `isPublic` to others. Their recipes: GET /recipes?authorId=<creator.id>",
+  })
   @ApiParam({ name: "handle", example: "mikamoon" })
   @ApiResponse({ status: 404, description: "No such handle." })
   @UseGuards(OptionalAuthGuard)
   @ApiBearerAuth("access-token")
   async findByHandle(@Param("handle") handle: string, @CurrentUser() user?: UserMetadata) {
-    return this.profilesService.findByHandle(handle, user?.id);
+    return this.profilesService.findByHandle(handle, user);
   }
 
   @Post(":handle/follow")
   @ApiOperation({ summary: "Follow a cook" })
+  @ApiResponse({ status: 403, description: "The profile is private." })
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthGuard)
   @ApiBearerAuth("access-token")

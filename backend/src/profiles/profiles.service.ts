@@ -1,36 +1,56 @@
+import * as bcrypt from "bcrypt";
+
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 
+import { isStaff } from "../auth/permissions";
 import { creatorSelect, displayName, toCreator } from "../common/creator";
 import { RESERVED_HANDLES } from "../common/handles";
 import type { CreatorResponse } from "../common/creator";
 import { MediaService } from "../media/media.service";
 import { PrismaService } from "../prisma/prisma.service";
+import type { UserMetadata } from "../user/dto/user-metadata";
 import type { UpdateProfileDto } from "./dto/update-profile.dto";
-
 
 const profileSelect = {
   ...creatorSelect,
   email: true,
   bio: true,
   location: true,
+  isPublic: true,
   _count: { select: { recipes: true, followers: true, following: true } },
 } as const;
 
-/** Matches the Swift `CreatorProfile` model. `email` is only sent for your own profile. */
+/**
+ * Matches the Swift `CreatorProfile` model. `email` is only sent for your own profile.
+ * A private profile seen by someone else carries only `creator` and `isPublic`.
+ */
 export interface ProfileResponse {
   creator: CreatorResponse;
+  isPublic: boolean;
   email?: string;
-  location: string;
-  bio: string;
-  recipeCount: number;
-  followerCount: number;
-  followingCount: number;
+  location?: string;
+  bio?: string;
+  recipeCount?: number;
+  followerCount?: number;
+  followingCount?: number;
   isFollowing?: boolean;
+}
+
+interface ProfileRecord {
+  id: string;
+  name: string | null;
+  handle: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  location: string | null;
+  isPublic: boolean;
+  _count: { recipes: number; followers: number; following: number };
 }
 
 /** Matches the Swift `ProfileActivity` model. */
@@ -61,7 +81,8 @@ export class ProfilesService {
     return { ...ProfilesService.toProfile(user), email: user.email };
   }
 
-  async findByHandle(handle: string, viewerId?: string): Promise<ProfileResponse> {
+  /** Another cook's profile. A private one shows only name, handle and avatar, except to its owner and staff. */
+  async findByHandle(handle: string, viewer?: UserMetadata): Promise<ProfileResponse> {
     const user = await this.prisma.user.findUnique({
       where: { handle: handle.toLowerCase() },
       select: profileSelect,
@@ -69,8 +90,13 @@ export class ProfilesService {
     if (user === null) {
       throw new NotFoundException(`No cook with handle @${handle}`);
     }
+    const canSeeDetails =
+      user.isPublic || (viewer !== undefined && (viewer.id === user.id || isStaff(viewer)));
+    if (!canSeeDetails) {
+      return { creator: toCreator(user), isPublic: false };
+    }
     const isFollowing =
-      viewerId === undefined ? false : await this.isFollowing(viewerId, user.id);
+      viewer === undefined ? false : await this.isFollowing(viewer.id, user.id);
     return { ...ProfilesService.toProfile(user), isFollowing };
   }
 
@@ -100,6 +126,7 @@ export class ProfilesService {
           handle: dto.handle,
           bio: dto.bio,
           location: dto.location,
+          isPublic: dto.isPublic,
           avatarUrl,
         },
       });
@@ -128,10 +155,35 @@ export class ProfilesService {
     return this.findMine(userId);
   }
 
+  /**
+   * Deletes your account after checking your password. Recipes, comments, likes, saves and follows
+   * go with it (database cascades), and so do the files they used.
+   */
+  async deleteMine(userId: string, password: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { password: true, avatarUrl: true },
+    });
+    if (user === null) {
+      throw new NotFoundException("Profile not found");
+    }
+    const passwordMatches = await bcrypt.compare(password, user.password).catch(() => false);
+    if (!passwordMatches) {
+      throw new ForbiddenException("Password is incorrect");
+    }
+
+    const files = await this.filesOwnedBy(userId);
+    await this.prisma.user.delete({ where: { id: userId } });
+    await this.media.deleteFiles([user.avatarUrl, ...files]);
+  }
+
   async follow(followerId: string, handle: string): Promise<FollowState> {
-    const target = await this.findIdByHandle(handle);
+    const { id: target, isPublic } = await this.findByHandleOrThrow(handle);
     if (target === followerId) {
       throw new BadRequestException("You can't follow yourself");
+    }
+    if (!isPublic) {
+      throw new ForbiddenException("This profile is private");
     }
     await this.prisma.follow.upsert({
       where: { followerId_followingId: { followerId, followingId: target } },
@@ -142,7 +194,7 @@ export class ProfilesService {
   }
 
   async unfollow(followerId: string, handle: string): Promise<FollowState> {
-    const target = await this.findIdByHandle(handle);
+    const { id: target } = await this.findByHandleOrThrow(handle);
     await this.prisma.follow.deleteMany({ where: { followerId, followingId: target } });
     return { isFollowing: false, followerCount: await this.followerCount(target) };
   }
@@ -205,15 +257,44 @@ export class ProfilesService {
     }
   }
 
-  private async findIdByHandle(handle: string): Promise<string> {
+  private async findByHandleOrThrow(handle: string): Promise<{ id: string; isPublic: boolean }> {
     const user = await this.prisma.user.findUnique({
       where: { handle: handle.toLowerCase() },
-      select: { id: true },
+      select: { id: true, isPublic: true },
     });
     if (user === null) {
       throw new NotFoundException(`No cook with handle @${handle}`);
     }
-    return user.id;
+    return user;
+  }
+
+  /**
+   * Files that disappear with an account: media of the user's recipes, and images of every comment
+   * the delete cascades to (the user's comments, comments on their recipes, and replies to their comments).
+   */
+  private async filesOwnedBy(userId: string): Promise<(string | null)[]> {
+    const [media, commentImages] = await Promise.all([
+      this.prisma.recipeMedia.findMany({
+        where: { recipe: { authorId: userId } },
+        select: { url: true, thumbnailUrl: true },
+      }),
+      this.prisma.commentImage.findMany({
+        where: {
+          comment: {
+            OR: [
+              { authorId: userId },
+              { recipe: { authorId: userId } },
+              { parent: { authorId: userId } },
+            ],
+          },
+        },
+        select: { url: true },
+      }),
+    ]);
+    return [
+      ...media.flatMap((item) => [item.url, item.thumbnailUrl]),
+      ...commentImages.map((image) => image.url),
+    ];
   }
 
   private async isFollowing(followerId: string, followingId: string): Promise<boolean> {
@@ -227,17 +308,10 @@ export class ProfilesService {
     return this.prisma.follow.count({ where: { followingId: userId } });
   }
 
-  private static toProfile(user: {
-    id: string;
-    name: string | null;
-    handle: string | null;
-    avatarUrl: string | null;
-    bio: string | null;
-    location: string | null;
-    _count: { recipes: number; followers: number; following: number };
-  }): ProfileResponse {
+  private static toProfile(user: ProfileRecord): ProfileResponse {
     return {
       creator: toCreator(user),
+      isPublic: user.isPublic,
       location: user.location ?? "",
       bio: user.bio ?? "",
       recipeCount: user._count.recipes,

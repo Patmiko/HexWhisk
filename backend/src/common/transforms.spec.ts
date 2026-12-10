@@ -4,6 +4,7 @@ import { IsString } from "class-validator";
 
 import {
   parseJson,
+  toBoolean,
   toJsonObjectList,
   toJsonStringList,
   toStringList,
@@ -19,6 +20,14 @@ class Item {
 const params = (value: unknown) => ({ value }) as TransformFnParams;
 
 describe("transforms", () => {
+  it("reads multipart booleans and leaves other values for validation", () => {
+    expect(toBoolean(params("true"))).toBe(true);
+    expect(toBoolean(params("false"))).toBe(false);
+    expect(toBoolean(params(true))).toBe(true);
+    expect(toBoolean(params("yes"))).toBe("yes");
+    expect(toBoolean(params(null))).toBeNull();
+  });
+
   it("splits a comma-separated string into a clean list", () => {
     expect(toStringList(params("quick, spicy ,,dinner"))).toEqual(["quick", "spicy", "dinner"]);
   });
