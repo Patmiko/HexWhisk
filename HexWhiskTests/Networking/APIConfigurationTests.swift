@@ -11,7 +11,7 @@ import Testing
 
 @MainActor
 struct APIConfigurationTests {
-    @Test func buildsAPIAndMediaURLs() throws {
+    @Test func buildsAPIURLs() throws {
         let configuration = APIConfiguration(baseURL: try #require(URL(string: "http://localhost:3000")))
 
         #expect(configuration.url(for: "/recipes").absoluteString == "http://localhost:3000/recipes")
@@ -19,10 +19,6 @@ struct APIConfigurationTests {
             configuration.url(for: "/recipes", queryItems: [URLQueryItem(name: "sort", value: "newest")]).absoluteString
                 == "http://localhost:3000/recipes?sort=newest"
         )
-        #expect(configuration.mediaURL("/media/recipes/a.jpg")?.absoluteString == "http://localhost:3000/media/recipes/a.jpg")
-        #expect(configuration.mediaURL("https://cdn.test/a.jpg")?.absoluteString == "https://cdn.test/a.jpg")
-        #expect(configuration.mediaURL(nil) == nil)
-        #expect(configuration.mediaURL("") == nil)
     }
 
     @Test func readsTheBaseURLFromInfoPlist() {

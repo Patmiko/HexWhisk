@@ -116,7 +116,7 @@ struct SettingsView: View {
                         Text(profile.creator.name)
                             .font(.title3.bold())
                             .foregroundStyle(Color.clubInk)
-                        Text(profile.email)
+                        Text(profile.email ?? "@\(profile.creator.handle)")
                             .font(.footnote)
                             .foregroundStyle(Color.clubMutedInk)
                     }

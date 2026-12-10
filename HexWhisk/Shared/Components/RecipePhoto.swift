@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct RecipePhoto: View {
-    let name: String
+    let url: URL?
     var height: CGFloat
     var width: CGFloat? = nil
     var cornerRadius: CGFloat = 18
@@ -18,9 +18,7 @@ struct RecipePhoto: View {
             .frame(width: width, height: height)
             .frame(maxWidth: width == nil ? .infinity : nil)
             .overlay {
-                Image(name)
-                    .resizable()
-                    .scaledToFill()
+                RemoteImage(url: url)
             }
             .clipShape(.rect(cornerRadius: cornerRadius))
             // Clipping is visual only; without this, the overflowing scaledToFill image still catches taps.
@@ -31,8 +29,8 @@ struct RecipePhoto: View {
 
 #Preview {
     VStack {
-        RecipePhoto(name: SampleData.misoNoodles.photoName, height: 228)
-        RecipePhoto(name: SampleData.strawberryToast.photoName, height: 92, width: 104)
+        RecipePhoto(url: SampleData.misoNoodles.photoURL, height: 228)
+        RecipePhoto(url: SampleData.strawberryToast.photoURL, height: 92, width: 104)
     }
     .padding()
 }

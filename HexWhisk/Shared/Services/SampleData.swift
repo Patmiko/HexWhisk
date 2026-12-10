@@ -8,12 +8,13 @@
 import Foundation
 
 enum SampleData {
-    static let mika = Creator(id: "mika", name: "Mika Moon", handle: "mikamoon", avatarName: "AvatarMikaMoon")
-    static let jules = Creator(id: "jules", name: "Jules Park", handle: "julespark", avatarName: "AvatarJulesPark")
-    static let luna = Creator(id: "luna", name: "Luna Chen", handle: "lunachen", avatarName: "AvatarLunaChen")
+    static let mika = Creator(id: "mika", name: "Mika Moon", handle: "mikamoon", avatarURL: .sampleAsset("AvatarMikaMoon"))
+    static let jules = Creator(id: "jules", name: "Jules Park", handle: "julespark", avatarURL: .sampleAsset("AvatarJulesPark"))
+    static let luna = Creator(id: "luna", name: "Luna Chen", handle: "lunachen", avatarURL: .sampleAsset("AvatarLunaChen"))
 
     static let mikaProfile = CreatorProfile(
         creator: mika,
+        isPublic: true,
         email: "mika.moon@email.com",
         location: "Tokyo, JP",
         bio: "Soft heart. Spicy recipes. ✦\nTurning midnight cravings into little rituals.",
@@ -26,7 +27,7 @@ enum SampleData {
         id: "midnight-miso-noodles",
         title: "Midnight miso noodles",
         creator: mika,
-        photoName: "RecipeMisoNoodles",
+        photoURL: .sampleAsset("RecipeMisoNoodles"),
         cookTimeMinutes: 20,
         difficulty: .easy,
         servings: 2,
@@ -56,7 +57,7 @@ enum SampleData {
         id: "strawberry-moon-toast",
         title: "Strawberry moon toast",
         creator: mika,
-        photoName: "RecipeStrawberryToast",
+        photoURL: .sampleAsset("RecipeStrawberryToast"),
         cookTimeMinutes: 10,
         difficulty: .easy,
         servings: 1,
@@ -82,7 +83,7 @@ enum SampleData {
         id: "chili-crisp-rice-bowl",
         title: "Chili-crisp rice bowl",
         creator: jules,
-        photoName: "RecipeChiliCrispBowl",
+        photoURL: .sampleAsset("RecipeChiliCrispBowl"),
         cookTimeMinutes: 25,
         difficulty: .medium,
         servings: 2,
@@ -108,7 +109,7 @@ enum SampleData {
         id: "korean-style-noodles",
         title: "Korean-style noodles",
         creator: jules,
-        photoName: "RecipeKoreanNoodles",
+        photoURL: .sampleAsset("RecipeKoreanNoodles"),
         cookTimeMinutes: 15,
         difficulty: .easy,
         servings: 2,
@@ -133,7 +134,7 @@ enum SampleData {
         id: "black-sesame-noodles",
         title: "Black sesame noodles",
         creator: jules,
-        photoName: "RecipeBlackSesameNoodles",
+        photoURL: .sampleAsset("RecipeBlackSesameNoodles"),
         cookTimeMinutes: 15,
         difficulty: .easy,
         servings: 2,
@@ -166,7 +167,6 @@ enum SampleData {
             createdAt: .now.addingTimeInterval(-2 * 3600),
             likeCount: 6,
             isLiked: true,
-            photoName: nil,
             mentionedName: nil,
             replies: [
                 RecipeComment(
@@ -176,8 +176,7 @@ enum SampleData {
                     createdAt: .now.addingTimeInterval(-60),
                     likeCount: 0,
                     isLiked: false,
-                    photoName: nil,
-                    mentionedName: "Luna Chen",
+                            mentionedName: "Luna Chen",
                     replies: []
                 )
             ]
@@ -189,15 +188,21 @@ enum SampleData {
             createdAt: .now.addingTimeInterval(-3600),
             likeCount: 9,
             isLiked: true,
-            photoName: "CommentPhotoChiliBowl",
+            images: commentImages("CommentPhotoChiliBowl"),
             mentionedName: nil,
             replies: []
         ),
     ]
 
+    /// One sample comment image, or none if the asset URL can't be built.
+    private static func commentImages(_ assetName: String) -> [CommentImage] {
+        guard let url = URL.sampleAsset(assetName) else { return [] }
+        return [CommentImage(id: "image-\(assetName)", url: url)]
+    }
+
     static let activity = [
-        ProfileActivity(id: "activity-1", message: "Jules saved Midnight miso noodles.", createdAt: .now.addingTimeInterval(-2 * 3600)),
-        ProfileActivity(id: "activity-2", message: "Luna commented on Midnight miso noodles.", createdAt: .now.addingTimeInterval(-3 * 3600)),
-        ProfileActivity(id: "activity-3", message: "12 people loved Strawberry moon toast.", createdAt: .now.addingTimeInterval(-28 * 3600)),
+        ProfileActivity(id: "activity-1", message: "Jules saved Midnight miso noodles.", createdAt: .now.addingTimeInterval(-2 * 3600), recipeID: "midnight-miso-noodles"),
+        ProfileActivity(id: "activity-2", message: "Luna commented on Midnight miso noodles.", createdAt: .now.addingTimeInterval(-3 * 3600), recipeID: "midnight-miso-noodles"),
+        ProfileActivity(id: "activity-3", message: "12 people loved Strawberry moon toast.", createdAt: .now.addingTimeInterval(-28 * 3600), recipeID: "strawberry-moon-toast"),
     ]
 }

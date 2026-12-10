@@ -34,15 +34,6 @@ struct APIConfiguration {
         return queryItems.isEmpty ? url : url.appending(queryItems: queryItems)
     }
 
-    /// Turns a file path from the API (`/media/recipes/x.jpg`) into a full URL. Absolute URLs pass through.
-    func mediaURL(_ path: String?) -> URL? {
-        guard let path, !path.isEmpty else { return nil }
-        if let absolute = URL(string: path), absolute.scheme != nil {
-            return absolute
-        }
-        return baseURL.appending(path: path)
-    }
-
     private static let infoDictionaryKey = "APIBaseURL"
 
     private static let localServer: URL = {

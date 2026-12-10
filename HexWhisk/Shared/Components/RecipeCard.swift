@@ -16,7 +16,7 @@ struct RecipeCard: View {
     var body: some View {
         NavigationLink(value: recipe) {
             HStack(spacing: 12) {
-                RecipePhoto(name: recipe.photoName, height: 92, width: 104)
+                RecipePhoto(url: recipe.photoURL, height: 92, width: 104)
                 information
             }
             .padding(12)

@@ -1,0 +1,140 @@
+[
+    {
+        "id": "00000000-0000-4000-8000-000000000101",
+        "title": "Midnight miso noodles",
+        "creator": {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "name": "Mika Moon",
+            "handle": "mikamoon",
+            "avatarUrl": null
+        },
+        "photoUrl": null,
+        "media": [],
+        "cookTimeMinutes": 20,
+        "difficulty": "easy",
+        "servings": 2,
+        "tags": [
+            "vegetarian",
+            "quick",
+            "dinner"
+        ],
+        "nutritionPerServing": {
+            "calories": 480,
+            "proteinGrams": 24,
+            "carbsGrams": 60,
+            "fatGrams": 16
+        },
+        "ingredients": [
+            {
+                "amount": 400,
+                "unit": "g",
+                "name": "cooked udon"
+            },
+            {
+                "amount": 240,
+                "unit": "g",
+                "name": "firm tofu"
+            },
+            {
+                "amount": 2,
+                "unit": "tbsp",
+                "name": "white miso"
+            },
+            {
+                "amount": 1,
+                "unit": "tbsp",
+                "name": "tahini"
+            },
+            {
+                "amount": 1,
+                "unit": "tbsp",
+                "name": "chili crisp"
+            },
+            {
+                "amount": 2,
+                "unit": null,
+                "name": "spring onions"
+            },
+            {
+                "amount": 1,
+                "unit": "tsp",
+                "name": "sesame seeds"
+            },
+            {
+                "amount": 60,
+                "unit": "ml",
+                "name": "noodle water"
+            }
+        ],
+        "steps": [
+            "Crisp the tofu. Pat dry and cube. Pan-fry in chili crisp for 6\u20138 min until golden.",
+            "Stir up the sauce. Whisk miso, tahini and noodle water. Boil udon for 2 min; drain.",
+            "Toss & top. Toss noodles in sauce. Add tofu, sliced spring onions and sesame. Serve hot."
+        ],
+        "likeCount": 3,
+        "commentCount": 3,
+        "isLiked": false,
+        "isSaved": false,
+        "createdAt": "2026-12-10T09:28:02.754Z",
+        "updatedAt": "2026-12-10T12:28:02.755Z"
+    },
+    {
+        "id": "00000000-0000-4000-8000-000000000104",
+        "title": "Korean-style noodles",
+        "creator": {
+            "id": "00000000-0000-4000-8000-000000000011",
+            "name": "Jules Park",
+            "handle": "julespark",
+            "avatarUrl": null
+        },
+        "photoUrl": null,
+        "media": [],
+        "cookTimeMinutes": 15,
+        "difficulty": "easy",
+        "servings": 2,
+        "tags": [
+            "vegetarian",
+            "quick",
+            "spicy"
+        ],
+        "nutritionPerServing": {
+            "calories": 467,
+            "proteinGrams": 21,
+            "carbsGrams": 66,
+            "fatGrams": 12
+        },
+        "ingredients": [
+            {
+                "amount": 200,
+                "unit": "g",
+                "name": "wheat noodles"
+            },
+            {
+                "amount": 2,
+                "unit": "tbsp",
+                "name": "gochujang"
+            },
+            {
+                "amount": 1,
+                "unit": null,
+                "name": "cucumber"
+            },
+            {
+                "amount": null,
+                "unit": null,
+                "name": "salt to taste"
+            }
+        ],
+        "steps": [
+            "Cook the noodles and rinse under cold water.",
+            "Toss with gochujang sauce.",
+            "Top with sliced cucumber."
+        ],
+        "likeCount": 2,
+        "commentCount": 0,
+        "isLiked": true,
+        "isSaved": true,
+        "createdAt": "2026-12-10T06:28:02.772Z",
+        "updatedAt": "2026-12-10T12:28:02.773Z"
+    }
+]

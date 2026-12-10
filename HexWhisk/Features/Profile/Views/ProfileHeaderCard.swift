@@ -19,7 +19,7 @@ struct ProfileHeaderCard: View {
                     Text(profile.creator.name)
                         .font(.title2.bold())
                         .foregroundStyle(Color.clubInk)
-                    Text("@\(profile.creator.handle) · \(profile.location)")
+                    Text(subtitle)
                         .font(.footnote)
                         .foregroundStyle(Color.clubMutedInk)
                 }
@@ -27,18 +27,28 @@ struct ProfileHeaderCard: View {
                 Button("Edit", action: onEdit)
             }
 
-            Text(profile.bio)
-                .font(.subheadline)
-                .foregroundStyle(Color.clubInk)
+            if let bio = profile.bio, !bio.isEmpty {
+                Text(bio)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.clubInk)
+            }
 
             HStack(alignment: .top, spacing: 16) {
-                statistic(Text(profile.recipeCount, format: .number), label: "Recipes")
-                statistic(Text(profile.followerCount, format: .number.notation(.compactName)), label: "Followers")
-                statistic(Text(profile.followingCount, format: .number), label: "Following")
+                statistic(Text(profile.recipeCount ?? 0, format: .number), label: "Recipes")
+                statistic(Text(profile.followerCount ?? 0, format: .number.notation(.compactName)), label: "Followers")
+                statistic(Text(profile.followingCount ?? 0, format: .number), label: "Following")
             }
         }
         .padding(16)
         .background(Color.clubLavender, in: .rect(cornerRadius: 26))
+    }
+
+    /// "@handle · City", or just the handle when no location is set.
+    private var subtitle: String {
+        guard let location = profile.location, !location.isEmpty else {
+            return "@\(profile.creator.handle)"
+        }
+        return "@\(profile.creator.handle) · \(location)"
     }
 
     private func statistic(_ value: Text, label: String) -> some View {

@@ -1,0 +1,15 @@
+{
+    "creator": {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Jules Park",
+        "handle": "julespark",
+        "avatarUrl": null
+    },
+    "isPublic": true,
+    "location": "",
+    "bio": "",
+    "recipeCount": 3,
+    "followerCount": 1,
+    "followingCount": 1,
+    "isFollowing": false
+}

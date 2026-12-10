@@ -12,9 +12,7 @@ struct CreatorAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        Image(creator.avatarName)
-            .resizable()
-            .scaledToFill()
+        RemoteImage(url: creator.avatarURL, placeholderSymbol: "person.fill")
             .frame(width: size, height: size)
             .clipShape(.circle)
             .accessibilityHidden(true)

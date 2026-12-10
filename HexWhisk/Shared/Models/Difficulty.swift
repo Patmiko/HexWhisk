@@ -5,7 +5,7 @@
 //  Created by Patryk Mikołajewicz on 26/11/2026.
 //
 
-enum Difficulty: String, Codable, Hashable {
+enum Difficulty: String, Codable, CaseIterable, Hashable {
     case easy
     case medium
     case hard

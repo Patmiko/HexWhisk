@@ -5,7 +5,8 @@
 //  Created by Patryk Mikołajewicz on 26/11/2026.
 //
 
-enum RecipeSortOrder: CaseIterable, Hashable {
+/// The raw values are the API's `sort` query values.
+enum RecipeSortOrder: String, CaseIterable, Hashable {
     case mostLoved
     case quickest
     case newest

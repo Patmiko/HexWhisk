@@ -24,12 +24,12 @@ struct SampleRecipeService: RecipeService {
         try await Task.sleep(for: delay)
         return RecipeComment(
             id: UUID().uuidString,
+            parentID: parentID,
             author: SampleData.mika,
             text: text,
             createdAt: .now,
             likeCount: 0,
             isLiked: false,
-            photoName: nil,
             mentionedName: nil,
             replies: []
         )

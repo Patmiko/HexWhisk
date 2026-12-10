@@ -17,7 +17,7 @@ final class APIClient {
 
     private let session: URLSession
     private let tokenProvider: (any AccessTokenProvider)?
-    private let decoder = JSONDecoder.api()
+    private let decoder: JSONDecoder
     private let logger = Logger.app("Network")
 
     init(
@@ -28,6 +28,7 @@ final class APIClient {
         self.configuration = configuration
         self.tokenProvider = tokenProvider
         self.session = session
+        decoder = JSONDecoder.api(mediaBaseURL: configuration.baseURL)
     }
 
     /// Sends the request and decodes the answer as `Response`.

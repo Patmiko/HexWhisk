@@ -13,6 +13,32 @@ struct Ingredient: Codable, Hashable {
     let unit: IngredientUnit
     let name: String
 
+    init(amount: Double?, unit: IngredientUnit, name: String) {
+        self.amount = amount
+        self.unit = unit
+        self.name = name
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case amount, unit, name
+    }
+
+    /// The API sends `unit: null` for countable items ("2 eggs"), which the app calls `.pieces`.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        amount = try container.decodeIfPresent(Double.self, forKey: .amount)
+        unit = try container.decodeIfPresent(IngredientUnit.self, forKey: .unit) ?? .pieces
+        name = try container.decode(String.self, forKey: .name)
+    }
+
+    /// Writes `.pieces` back as `unit: null`, the way the API stores it.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(amount, forKey: .amount)
+        try container.encode(unit == .pieces ? nil : unit.rawValue, forKey: .unit)
+        try container.encode(name, forKey: .name)
+    }
+
     /// Scales the stored amount; the unit stays as authored, conversion happens only for display.
     func scaled(by factor: Double) -> Ingredient {
         Ingredient(amount: amount.map { $0 * factor }, unit: unit, name: name)

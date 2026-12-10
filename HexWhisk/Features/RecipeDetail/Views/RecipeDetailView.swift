@@ -27,7 +27,7 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                RecipePhoto(name: recipe.photoName, height: 228)
+                RecipePhoto(url: recipe.photoURL, height: 228)
 
                 Text(recipe.title)
                     .font(.title.bold())

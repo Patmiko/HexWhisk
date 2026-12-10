@@ -32,8 +32,8 @@ struct CommentRow: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.clubInk)
 
-                if let photoName = comment.photoName {
-                    RecipePhoto(name: photoName, height: 112, width: 226, cornerRadius: 16)
+                ForEach(comment.images) { image in
+                    RecipePhoto(url: image.url, height: 112, width: 226, cornerRadius: 16)
                 }
 
                 if !isReply {

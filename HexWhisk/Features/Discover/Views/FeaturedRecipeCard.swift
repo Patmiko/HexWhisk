@@ -24,7 +24,7 @@ struct FeaturedRecipeCard: View {
                         .accessibilityHidden(true)
                 }
 
-                RecipePhoto(name: recipe.photoName, height: 120)
+                RecipePhoto(url: recipe.photoURL, height: 120)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(recipe.title)

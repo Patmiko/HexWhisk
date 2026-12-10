@@ -1,0 +1,15 @@
+{
+    "creator": {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "name": "Mika Moon",
+        "handle": "mikamoon",
+        "avatarUrl": null
+    },
+    "isPublic": true,
+    "location": "Tokyo, JP",
+    "bio": "Soft heart. Spicy recipes. \u2726\nTurning midnight cravings into little rituals.",
+    "recipeCount": 2,
+    "followerCount": 2,
+    "followingCount": 1,
+    "email": "mika@hexwhisk.app"
+}
