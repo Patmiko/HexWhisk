@@ -56,6 +56,9 @@ struct BaseScreenView<Content: View>: View {
                 .navigationDestination(for: Recipe.self) { recipe in
                     RecipeDetailView(recipe: recipe)
                 }
+                .navigationDestination(for: Creator.self) { creator in
+                    CreatorProfileView(creator: creator)
+                }
         }
     }
 

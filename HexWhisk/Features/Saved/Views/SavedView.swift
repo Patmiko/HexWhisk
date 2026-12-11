@@ -18,12 +18,13 @@ struct SavedView: View {
         BaseScreenView(title: AppTab.saved.navigationTitle) {
             if session.isLoggedIn {
                 LoadStateView(state: viewModel.state) {
-                    await viewModel.load(using: recipeService)
+                    await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
                 } content: { recipes in
+                    // Filtered by the store, so un-saving here removes the card right away.
                     content(saved: viewModel.savedRecipes(in: recipes, savedIDs: savedRecipesStore.savedRecipeIDs))
                 }
                 .task {
-                    await viewModel.load(using: recipeService)
+                    await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
                 }
             } else {
                 LoginRequiredView(

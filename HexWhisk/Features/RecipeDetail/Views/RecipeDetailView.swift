@@ -11,8 +11,11 @@ struct RecipeDetailView: View {
     @Environment(SavedRecipesStore.self) private var savedRecipes
     @Environment(AppRouter.self) private var router
     @Environment(SessionStore.self) private var session
+    @Environment(\.recipeService) private var recipeService
     @State private var viewModel: RecipeDetailViewModel
     @State private var isShowingComments = false
+    /// A comment author tapped in the comments sheet; the sheet closes and their profile opens here.
+    @State private var openedCreator: Creator?
 
     init(recipe: Recipe) {
         // The Settings value is only the starting choice; the picker below can override it per recipe.
@@ -65,23 +68,40 @@ struct RecipeDetailView: View {
                 socialActions
             }
         }
+        .task {
+            await viewModel.load(using: recipeService)
+        }
         .sheet(isPresented: $isShowingComments) {
+            // Reload so the toolbar shows the new comment count.
+            Task { await viewModel.load(using: recipeService) }
+        } content: {
             CommentsView(recipe: recipe) {
                 // The prompt can't show over this sheet, so close it and reopen the comments after login.
                 isShowingComments = false
                 router.requireLogin(session) {
                     isShowingComments = true
                 }
+            } onOpenProfile: { creator in
+                isShowingComments = false
+                openedCreator = creator
             }
+        }
+        .navigationDestination(item: $openedCreator) { creator in
+            CreatorProfileView(creator: creator)
         }
     }
 
     private var creatorRow: some View {
         HStack(spacing: 8) {
-            CreatorAvatar(creator: recipe.creator, size: 26)
-            Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min · \(recipe.difficulty.title)")
-                .font(.footnote)
-                .foregroundStyle(Color.clubInk)
+            NavigationLink(value: recipe.creator) {
+                HStack(spacing: 8) {
+                    CreatorAvatar(creator: recipe.creator, size: 26)
+                    Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min · \(recipe.difficulty.title)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.clubInk)
+                }
+            }
+            .buttonStyle(.plain)
             Spacer()
             if let tag = recipe.tags.first {
                 Text(tag.title)
@@ -166,12 +186,12 @@ struct RecipeDetailView: View {
     private var socialActions: some View {
         Button {
             router.requireLogin(session) {
-                viewModel.toggleLike()
+                Task { await viewModel.toggleLike(using: recipeService) }
             }
         } label: {
-            Label("\(viewModel.likeCount)", systemImage: viewModel.isLiked ? "heart.fill" : "heart")
+            Label("\(recipe.likeCount)", systemImage: recipe.isLiked ? "heart.fill" : "heart")
         }
-        .accessibilityLabel(viewModel.isLiked ? "Unlike, \(viewModel.likeCount) likes" : "Like, \(viewModel.likeCount) likes")
+        .accessibilityLabel(recipe.isLiked ? "Unlike, \(recipe.likeCount) likes" : "Like, \(recipe.likeCount) likes")
 
         Button {
             isShowingComments = true
@@ -185,7 +205,7 @@ struct RecipeDetailView: View {
         let isSaved = savedRecipes.isSaved(recipe)
         Button {
             router.requireLogin(session) {
-                savedRecipes.toggle(recipe)
+                Task { await savedRecipes.toggle(recipe, using: recipeService) }
             }
         } label: {
             Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")

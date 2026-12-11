@@ -22,7 +22,8 @@ struct DiscoverView: View {
                 feed(for: recipes)
             }
             .task {
-                await viewModel.loadIfNeeded(using: recipeService)
+                // Runs on every return to the feed, so counts changed elsewhere show up.
+                await viewModel.load(using: recipeService)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

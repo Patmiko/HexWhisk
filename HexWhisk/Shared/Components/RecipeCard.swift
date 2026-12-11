@@ -14,6 +14,7 @@ struct RecipeCard: View {
     @Environment(SavedRecipesStore.self) private var savedRecipes
     @Environment(AppRouter.self) private var router
     @Environment(SessionStore.self) private var session
+    @Environment(\.recipeService) private var recipeService
 
     var body: some View {
         NavigationLink(value: recipe) {
@@ -56,7 +57,7 @@ struct RecipeCard: View {
         let isSaved = savedRecipes.isSaved(recipe)
         return Button(isSaved ? "Remove from saved" : "Save recipe", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
             router.requireLogin(session) {
-                savedRecipes.toggle(recipe)
+                Task { await savedRecipes.toggle(recipe, using: recipeService) }
             }
         }
         .labelStyle(.iconOnly)

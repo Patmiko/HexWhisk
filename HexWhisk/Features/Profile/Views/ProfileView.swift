@@ -39,7 +39,9 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 ProfileHeaderCard(profile: content.profile) {
-                    router.presentedSheet = .settings
+                    Button("Edit") {
+                        router.presentedSheet = .settings
+                    }
                 }
 
                 Picker("Section", selection: $viewModel.section) {

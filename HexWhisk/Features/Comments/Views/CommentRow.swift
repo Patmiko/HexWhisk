@@ -12,16 +12,27 @@ struct CommentRow: View {
     var isReply = false
     let onLike: () -> Void
     var onReply: (() -> Void)? = nil
+    /// Opens the author's profile when they tap the avatar or name.
+    var onOpenAuthor: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: isReply ? 8 : 10) {
-            CreatorAvatar(creator: comment.author, size: isReply ? 26 : 36)
+            Button {
+                onOpenAuthor?()
+            } label: {
+                CreatorAvatar(creator: comment.author, size: isReply ? 26 : 36)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: isReply ? 4 : 7) {
                 HStack {
-                    Text(comment.author.name)
-                        .font(isReply ? .footnote : .subheadline)
-                        .foregroundStyle(Color.clubInk)
+                    Button(comment.author.name) {
+                        onOpenAuthor?()
+                    }
+                    .buttonStyle(.plain)
+                            .font(isReply ? .footnote : .subheadline)
+                    .foregroundStyle(Color.clubInk)
                     Spacer()
                     Text(comment.createdAt, format: .relative(presentation: .named))
                         .font(.caption)
