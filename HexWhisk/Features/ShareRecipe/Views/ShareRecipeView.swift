@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ShareRecipeView: View {
     @Environment(\.recipeService) private var recipeService
+    @Environment(\.configService) private var configService
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel = ShareRecipeViewModel()
 
@@ -17,7 +18,7 @@ struct ShareRecipeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    photoField
+                    mediaField
 
                     ClubTextField(label: "Recipe name", placeholder: "Midnight miso noodles", text: $viewModel.title, capitalization: .sentences)
 
@@ -26,15 +27,11 @@ struct ShareRecipeView: View {
                         ClubTextField(label: "Cook time · minutes", placeholder: "20", text: $viewModel.cookTimeText, keyboardType: .numberPad)
                     }
 
+                    difficultyPicker
+
                     tags
 
-                    ClubTextField(
-                        label: "Ingredients · include quantities",
-                        placeholder: "400g cooked udon; 240g tofu; 2 tbsp miso…",
-                        text: $viewModel.ingredientsText,
-                        isMultiline: true,
-                        capitalization: .sentences
-                    )
+                    ingredientsField
 
                     ClubTextField(
                         label: "Preparation · step by step",
@@ -52,7 +49,7 @@ struct ShareRecipeView: View {
                             .foregroundStyle(.red)
                     }
 
-                    ClubPrimaryButton(title: viewModel.isSharing ? "Sharing…" : "Share with the coven") {
+                    ClubPrimaryButton(title: shareButtonTitle) {
                         Task {
                             if await viewModel.share(using: recipeService) {
                                 dismiss()
@@ -61,7 +58,7 @@ struct ShareRecipeView: View {
                     }
                     .disabled(!viewModel.canShare)
 
-                    Text("Recipe & photo will be public on your profile.")
+                    Text("Recipe, photos & videos will be public on your profile.")
                         .font(.footnote)
                         .foregroundStyle(Color.clubMutedInk)
                         .frame(maxWidth: .infinity)
@@ -81,55 +78,117 @@ struct ShareRecipeView: View {
                     }
                 }
             }
-            .task(id: viewModel.photoItem) {
-                await viewModel.loadPhoto()
+            .task {
+                await viewModel.loadLimits(using: configService)
+            }
+            .task(id: viewModel.pickerItems) {
+                await viewModel.loadPickedItems()
             }
         }
     }
 
-    private var photoField: some View {
-        // PhotosPicker's label is built off the main actor, so the title is worked out here first.
-        let pickerTitle = viewModel.photoData == nil ? "Add photo" : "Change photo"
-        return HStack(spacing: 12) {
-            photoThumbnail
+    private var shareButtonTitle: String {
+        if let progressText = viewModel.progressText {
+            return progressText
+        }
+        return viewModel.isFinishingUpload ? "Finish uploading videos" : "Share with the coven"
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your cover photo")
+    private var mediaField: some View {
+        // PhotosPicker's label is built off the main actor, so its values are worked out here first.
+        let remaining = viewModel.remainingMediaSlots
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Photos & videos")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.clubInk)
-                PhotosPicker(selection: $viewModel.photoItem, matching: .images) {
-                    Label(pickerTitle, systemImage: "camera")
+                Text("\(viewModel.media.count) / \(viewModel.limits.maxRecipeMedia)")
+                    .font(.footnote)
+                    .foregroundStyle(Color.clubMutedInk)
+                Spacer()
+                if viewModel.isLoadingMedia {
+                    ProgressView()
+                }
+                // `maxSelectionCount: 0` would mean unlimited, so the picker is disabled instead when full.
+                PhotosPicker(
+                    selection: $viewModel.pickerItems,
+                    maxSelectionCount: max(remaining, 1),
+                    selectionBehavior: .ordered,
+                    matching: .any(of: [.images, .videos])
+                ) {
+                    Label("Add", systemImage: "camera")
                         .font(.subheadline)
                 }
+                .disabled(remaining == 0 || viewModel.isLoadingMedia || viewModel.isFinishingUpload)
             }
 
-            Spacer()
-
-            if viewModel.photoData != nil {
-                Button("Remove photo", systemImage: "xmark") {
-                    viewModel.removePhoto()
+            if viewModel.media.isEmpty {
+                Text("Add up to \(viewModel.limits.maxRecipeMedia). The first one becomes the cover.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.clubMutedInk)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(viewModel.media) { item in
+                            DraftMediaThumbnail(media: item, isCover: item.id == viewModel.media.first?.id) {
+                                viewModel.remove(item)
+                            }
+                            .contextMenu {
+                                Button("Use as cover", systemImage: "star") {
+                                    viewModel.makeCover(item)
+                                }
+                            }
+                        }
+                    }
                 }
-                .labelStyle(.iconOnly)
+                .scrollIndicators(.hidden)
+                .disabled(viewModel.isFinishingUpload)
+
+                Text("Touch and hold one to make it the cover.")
+                    .font(.caption)
+                    .foregroundStyle(Color.clubMutedInk)
             }
         }
     }
 
-    @ViewBuilder
-    private var photoThumbnail: some View {
-        if let data = viewModel.photoData, let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 94, height: 64)
-                .clipShape(.rect(cornerRadius: 18))
-                .accessibilityHidden(true)
-        } else {
-            Image(systemName: "photo")
-                .font(.title2)
-                .foregroundStyle(Color.clubMutedInk)
-                .frame(width: 94, height: 64)
-                .background(Color.clubLavender, in: .rect(cornerRadius: 18))
-                .accessibilityHidden(true)
+    private var difficultyPicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Difficulty")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.clubInk)
+            Picker("Difficulty", selection: $viewModel.difficulty) {
+                ForEach(Difficulty.allCases, id: \.self) { difficulty in
+                    Text(difficulty.title)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var ingredientsField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Ingredients")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.clubInk)
+
+            ForEach($viewModel.ingredients) { $ingredient in
+                IngredientRowEditor(
+                    ingredient: $ingredient,
+                    problem: viewModel.problem(for: ingredient),
+                    onRemove: viewModel.ingredients.count > 1 ? { viewModel.removeIngredient(ingredient) } : nil
+                )
+            }
+
+            Button {
+                viewModel.addIngredient()
+            } label: {
+                Text("+ Add ingredient")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.clubInk)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.clubLavender, in: .capsule)
+            }
         }
     }
 

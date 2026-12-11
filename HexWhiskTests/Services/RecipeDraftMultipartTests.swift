@@ -11,12 +11,13 @@ import Testing
 
 @MainActor
 struct RecipeDraftMultipartTests {
-    private func draft(photoData: Data?) -> RecipeDraft {
+    private func draft(photos: [DraftMedia]) -> RecipeDraft {
         RecipeDraft(
             title: "Toast",
-            photoData: photoData,
+            photos: photos,
             servings: 2,
             cookTimeMinutes: 10,
+            difficulty: .medium,
             tags: [.sweet, .quick],
             ingredients: [Ingredient(amount: 2, unit: .pieces, name: "eggs")],
             steps: ["Toast it.", "Eat it."],
@@ -24,10 +25,12 @@ struct RecipeDraftMultipartTests {
         )
     }
 
-    @Test func sendsListsAsJSONAndThePhotoWithItsRealType() throws {
+    @Test func sendsListsAsJSONAndThePhotosWithTheirTypes() throws {
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let photo = DraftMedia(kind: .image, imageData: png, videoURL: nil, mimeType: "image/png", filename: "photo.png")
+        let heic = DraftMedia(kind: .image, imageData: png, videoURL: nil, mimeType: "image/heic", filename: "photo.heic")
 
-        let form = try draft(photoData: png).multipartForm()
+        let form = try draft(photos: [photo, heic]).multipartForm()
 
         var fields: [String: String] = [:]
         var files: [(name: String, mimeType: String)] = []
@@ -43,19 +46,9 @@ struct RecipeDraftMultipartTests {
         #expect(ingredientsJSON.contains(#""unit":null"#))
         #expect(fields["steps"] == #"["Toast it.","Eat it."]"#)
         #expect(fields["calories"] == "300")
-        #expect(files.count == 1)
-        #expect(files.first?.name == "media")
-        #expect(files.first?.mimeType == "image/png")
-    }
-
-    @Test func leavesOutAPhotoItCannotRecognise() throws {
-        let form = try draft(photoData: Data("not an image".utf8)).multipartForm()
-
-        let hasFile = form.parts.contains { part in
-            if case .field = part { return false }
-            return true
-        }
-        #expect(!hasFile)
+        #expect(fields["difficulty"] == "medium")
+        #expect(files.map(\.name) == ["media", "media"])
+        #expect(files.map(\.mimeType) == ["image/png", "image/heic"])
     }
 
     @Test(arguments: [

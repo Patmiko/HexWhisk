@@ -58,7 +58,7 @@ struct SampleRecipeService: RecipeService {
             title: draft.title,
             creator: SampleData.mika,
             cookTimeMinutes: draft.cookTimeMinutes,
-            difficulty: .easy,
+            difficulty: draft.difficulty,
             servings: draft.servings,
             tags: draft.tags,
             nutritionPerServing: draft.nutritionPerServing,
@@ -68,6 +68,14 @@ struct SampleRecipeService: RecipeService {
             commentCount: 0,
             createdAt: .now
         )
+    }
+
+    func addMedia(_ media: DraftMedia, to recipeID: Recipe.ID) async throws -> Recipe {
+        try await fetchRecipe(id: recipeID)
+    }
+
+    func reorderMedia(_ mediaIDs: [RecipeMedia.ID], recipeID: Recipe.ID) async throws -> Recipe {
+        try await fetchRecipe(id: recipeID)
     }
 
     func deleteRecipe(id: Recipe.ID) async throws {
