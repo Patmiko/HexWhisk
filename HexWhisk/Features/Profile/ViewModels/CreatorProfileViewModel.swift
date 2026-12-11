@@ -39,11 +39,14 @@ final class CreatorProfileViewModel {
         }
     }
 
-    /// Flips Follow at once, then takes the server's follower count, or undoes the change if
-    /// the call fails. A `403` means the profile went private meanwhile, so it reloads.
-    func toggleFollow(profiles: any ProfileService, recipes: any RecipeService) async {
+    /// Shows the new Follow state at once, then takes the server's follower count, or undoes the
+    /// change if the call fails. A `403` means the profile went private meanwhile, so it reloads.
+    ///
+    /// Takes the wanted state rather than toggling, because a guest's tap runs only after login,
+    /// when the profile may already have reloaded with "following".
+    func setFollowing(_ shouldFollow: Bool, profiles: any ProfileService, recipes: any RecipeService) async {
         guard case .visible(let original, let cookRecipes) = state.value else { return }
-        let shouldFollow = !(original.isFollowing ?? false)
+        guard original.isFollowing != shouldFollow else { return }
         var updated = original
         updated.isFollowing = shouldFollow
         updated.followerCount = (original.followerCount ?? 0) + (shouldFollow ? 1 : -1)

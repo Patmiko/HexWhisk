@@ -57,7 +57,7 @@ struct RecipeCard: View {
         let isSaved = savedRecipes.isSaved(recipe)
         return Button(isSaved ? "Remove from saved" : "Save recipe", systemImage: isSaved ? "bookmark.fill" : "bookmark") {
             router.requireLogin(session) {
-                Task { await savedRecipes.toggle(recipe, using: recipeService) }
+                Task { await savedRecipes.setSaved(!isSaved, recipe, using: recipeService) }
             }
         }
         .labelStyle(.iconOnly)

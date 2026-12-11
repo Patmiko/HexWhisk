@@ -30,7 +30,7 @@ struct CreatorProfileViewModelTests {
         await viewModel.load(profiles: SampleProfileService(), recipes: SampleRecipeService())
         let server = StubServer(json: #"{"isFollowing":true,"followerCount":99}"#)
 
-        await viewModel.toggleFollow(profiles: APIProfileService(client: server.client), recipes: SampleRecipeService())
+        await viewModel.setFollowing(true, profiles: APIProfileService(client: server.client), recipes: SampleRecipeService())
 
         guard case .visible(let profile, _) = viewModel.state.value else {
             Issue.record("Expected the public layout")

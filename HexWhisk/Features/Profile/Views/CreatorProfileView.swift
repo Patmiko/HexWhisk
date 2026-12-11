@@ -64,7 +64,7 @@ struct CreatorProfileView: View {
             let isFollowing = profile.isFollowing ?? false
             Button(isFollowing ? "Following" : "Follow") {
                 router.requireLogin(session) {
-                    Task { await viewModel.toggleFollow(profiles: profileService, recipes: recipeService) }
+                    Task { await viewModel.setFollowing(!isFollowing, profiles: profileService, recipes: recipeService) }
                 }
             }
             .buttonStyle(.borderedProminent)

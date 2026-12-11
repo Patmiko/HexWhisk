@@ -206,7 +206,7 @@ struct RecipeDetailView: View {
         let isSaved = savedRecipes.isSaved(recipe)
         Button {
             router.requireLogin(session) {
-                Task { await savedRecipes.toggle(recipe, using: recipeService) }
+                Task { await savedRecipes.setSaved(!isSaved, recipe, using: recipeService) }
             }
         } label: {
             Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")
