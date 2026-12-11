@@ -4,6 +4,8 @@ How to connect the HexWhisk iOS app to the NestJS backend. The plan covers sign-
 
 Read this together with [ARCHITECTURE.md](../ARCHITECTURE.md). It's written as a to-do list: each phase ends with a **Done when** check you can test by hand. Code snippets show only names and signatures; the implementation is yours to write.
 
+> **Status (11 Dec 2026):** Phases 0–8 are implemented on `feature/backend-integration`, one commit per phase. Left out on purpose, to keep the changes small: the **Edit profile** sheet (Profile → Edit still opens Settings), opening a recipe from an activity row, photos in comments, a likes store shared between screens (Discover reloads instead), keyboard Next between ingredient fields, drag-to-reorder for picked media (only "Use as cover"), deleting a half-uploaded recipe when the form is closed, and recipe edit/delete for authors. The section below describes the app **before** this work.
+
 ---
 
 ## Current state, summarised
