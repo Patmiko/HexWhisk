@@ -15,15 +15,25 @@ final class ProfileViewModel {
 
     /// The session generation the loaded content belongs to.
     private var loadedGeneration: Int?
+    /// The `SessionStore.recipesVersion` the loaded content belongs to.
+    private var loadedRecipesVersion: Int?
     private let logger = Logger.app("Profile")
 
-    /// Loads once per session; a login or logout (a new generation) loads again from scratch.
-    func loadIfNeeded(for generation: Int, profiles: any ProfileService, recipes: any RecipeService) async {
-        guard generation != loadedGeneration || state.value == nil else { return }
-        if generation != loadedGeneration {
+    /// Loads once per session and recipes version. A login or logout (a new generation) loads again from scratch;
+    /// a new recipes version reloads while the current content stays on screen.
+    func loadIfNeeded(
+        for generation: Int,
+        recipesVersion: Int,
+        profiles: any ProfileService,
+        recipes: any RecipeService
+    ) async {
+        let isNewGeneration = generation != loadedGeneration
+        guard isNewGeneration || recipesVersion != loadedRecipesVersion || state.value == nil else { return }
+        if isNewGeneration {
             state = .loading
             loadedGeneration = generation
         }
+        loadedRecipesVersion = recipesVersion
         await load(profiles: profiles, recipes: recipes)
     }
 

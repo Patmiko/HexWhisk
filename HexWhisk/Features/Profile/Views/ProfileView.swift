@@ -22,8 +22,14 @@ struct ProfileView: View {
                 } content: { content in
                     profile(content)
                 }
-                .task(id: session.generation) {
-                    await viewModel.loadIfNeeded(for: session.generation, profiles: profileService, recipes: recipeService)
+                // An array, because `.task(id:)` needs one Equatable value and tuples aren't Equatable.
+                .task(id: [session.generation, session.recipesVersion]) {
+                    await viewModel.loadIfNeeded(
+                        for: session.generation,
+                        recipesVersion: session.recipesVersion,
+                        profiles: profileService,
+                        recipes: recipeService
+                    )
                 }
             } else {
                 LoginRequiredView(
@@ -64,6 +70,9 @@ struct ProfileView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 24)
+        }
+        .refreshable {
+            await viewModel.load(profiles: profileService, recipes: recipeService)
         }
     }
 

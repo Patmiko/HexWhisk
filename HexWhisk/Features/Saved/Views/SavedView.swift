@@ -99,6 +99,9 @@ struct SavedView: View {
             .animation(.smooth(duration: 0.25), value: visible)
         }
         .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
+        }
     }
 }
 

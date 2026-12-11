@@ -12,6 +12,7 @@ struct ShareRecipeView: View {
     @Environment(\.recipeService) private var recipeService
     @Environment(\.configService) private var configService
     @Environment(\.dismiss) private var dismiss
+    @Environment(SessionStore.self) private var session
     @State private var viewModel = ShareRecipeViewModel()
     @State private var isConfirmingDiscard = false
 
@@ -53,6 +54,7 @@ struct ShareRecipeView: View {
                     ClubPrimaryButton(title: shareButtonTitle) {
                         Task {
                             if await viewModel.share(using: recipeService) {
+                                session.noteRecipesChanged()
                                 dismiss()
                             }
                         }
@@ -258,4 +260,5 @@ struct ShareRecipeView: View {
 
 #Preview {
     ShareRecipeView()
+        .environment(SessionStore.preview())
 }

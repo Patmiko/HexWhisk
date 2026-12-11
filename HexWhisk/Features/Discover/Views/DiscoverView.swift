@@ -21,8 +21,9 @@ struct DiscoverView: View {
             } content: { recipes in
                 feed(for: recipes)
             }
-            .task {
-                // Runs on every return to the feed, so counts changed elsewhere show up.
+            .task(id: session.recipesVersion) {
+                // Runs on every return to the feed, so counts changed elsewhere show up,
+                // and again after a share: the share sheet covers the feed without making it disappear.
                 await viewModel.load(using: recipeService)
             }
             .toolbar {

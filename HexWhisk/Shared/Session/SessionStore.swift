@@ -23,6 +23,9 @@ final class SessionStore {
     /// Goes up on every login and logout. Screens that show the user's own data reload when it changes,
     /// so they never keep showing the previous account.
     private(set) var generation = 0
+    /// Goes up when the user shares a recipe, so lists that show recipes load again.
+    /// Unlike `generation`, it means "same account, new data", so screens keep their content while reloading.
+    private(set) var recipesVersion = 0
 
     private let tokens: any TokenStore
     private let auth: any AuthService
@@ -79,6 +82,11 @@ final class SessionStore {
     /// Keeps the shared profile current after the user edits it.
     func update(_ profile: CreatorProfile) {
         self.profile = profile
+    }
+
+    /// Call after the user's recipes change on the server, e.g. after sharing one.
+    func noteRecipesChanged() {
+        recipesVersion += 1
     }
 
     private func reloadProfile() async {
