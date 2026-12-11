@@ -18,10 +18,11 @@ final class RecipeDetailViewModel {
 
     private let logger = Logger.app("RecipeDetail")
 
-    init(recipe: Recipe, measurementSystem: MeasurementSystem) {
+    /// `servings` starts at the Settings value, so the ingredients are scaled for how many you cook for.
+    init(recipe: Recipe, measurementSystem: MeasurementSystem, servings: Int) {
         self.recipe = recipe
         self.measurementSystem = measurementSystem
-        servings = recipe.servings
+        self.servings = servings
     }
 
     /// Scales for the chosen servings first, then converts to the chosen system.

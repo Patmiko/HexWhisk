@@ -15,20 +15,7 @@ struct NavigationMenuRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.body)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.body)
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .contentShape(.rect)
+            NavigationMenuRowLabel(title: title, subtitle: subtitle, systemImage: systemImage)
         }
         .buttonStyle(.plain)
     }

@@ -15,4 +15,8 @@ extension UserDefaults {
             .flatMap(MeasurementSystem.init(rawValue:))
             ?? AppStorageDefault.measurementUnit
     }
+
+    var defaultServings: Int {
+        object(forKey: AppStorageKey.defaultServings) as? Int ?? AppStorageDefault.defaultServings
+    }
 }

@@ -111,6 +111,20 @@ final class ShareRecipeViewModel {
             && isNutritionValid
     }
 
+    /// Whether closing the form would throw away something the cook typed or picked.
+    var hasChanges: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty
+            || !media.isEmpty
+            || !filledIngredients.isEmpty
+            || !preparationText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Deletes the copied videos when the form is thrown away.
+    func discard() {
+        media.forEach { $0.deleteTemporaryFile() }
+        media = []
+    }
+
     /// The row's mistake to show under it; nothing for a row that's still empty.
     func problem(for ingredient: IngredientDraft) -> String? {
         ingredient.isEmpty ? nil : ingredient.problem()

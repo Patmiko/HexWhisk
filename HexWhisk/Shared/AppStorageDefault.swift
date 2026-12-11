@@ -15,5 +15,4 @@ enum AppStorageDefault {
     static let isNotifyingNewComments = true
     static let isNotifyingLikes = true
     static let isNotifyingTonightsObsession = false
-    static let isProfilePublic = true
 }

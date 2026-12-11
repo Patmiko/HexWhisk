@@ -18,11 +18,12 @@ struct RecipeDetailView: View {
     @State private var openedCreator: Creator?
 
     init(recipe: Recipe) {
-        // The Settings value is only the starting choice; the picker below can override it per recipe.
+        // The Settings values are only the starting choice; the controls below can override them per recipe.
         _viewModel = State(
             initialValue: RecipeDetailViewModel(
                 recipe: recipe,
-                measurementSystem: UserDefaults.standard.measurementSystem
+                measurementSystem: UserDefaults.standard.measurementSystem,
+                servings: UserDefaults.standard.defaultServings
             )
         )
     }

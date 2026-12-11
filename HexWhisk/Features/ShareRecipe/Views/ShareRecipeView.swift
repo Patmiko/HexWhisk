@@ -13,6 +13,7 @@ struct ShareRecipeView: View {
     @Environment(\.configService) private var configService
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel = ShareRecipeViewModel()
+    @State private var isConfirmingDiscard = false
 
     var body: some View {
         NavigationStack {
@@ -74,9 +75,24 @@ struct ShareRecipeView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) {
-                        dismiss()
+                        if viewModel.hasChanges && !viewModel.isFinishingUpload {
+                            isConfirmingDiscard = true
+                        } else {
+                            viewModel.discard()
+                            dismiss()
+                        }
                     }
                 }
+            }
+            // A swipe down would skip the question, so it's off while there's something to lose.
+            .interactiveDismissDisabled(viewModel.hasChanges || viewModel.isSharing)
+            .confirmationDialog("Discard this recipe?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) {
+                    viewModel.discard()
+                    dismiss()
+                }
+            } message: {
+                Text("What you typed and picked will be lost.")
             }
             .task {
                 await viewModel.loadLimits(using: configService)

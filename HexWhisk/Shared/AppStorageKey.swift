@@ -13,5 +13,4 @@ enum AppStorageKey {
     static let isNotifyingNewComments = "isNotifyingNewComments"
     static let isNotifyingLikes = "isNotifyingLikes"
     static let isNotifyingTonightsObsession = "isNotifyingTonightsObsession"
-    static let isProfilePublic = "isProfilePublic"
 }

@@ -11,7 +11,7 @@ import Testing
 @MainActor
 struct RecipeDetailViewModelTests {
     private func viewModel() -> RecipeDetailViewModel {
-        RecipeDetailViewModel(recipe: SampleData.misoNoodles, measurementSystem: .metric)
+        RecipeDetailViewModel(recipe: SampleData.misoNoodles, measurementSystem: .metric, servings: 2)
     }
 
     @Test func likeUsesTheServerCount() async {
