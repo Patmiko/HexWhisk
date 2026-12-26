@@ -30,7 +30,7 @@ struct FeaturedRecipeCard: View {
                     Text(recipe.title)
                         .font(.title2.bold())
                         .foregroundStyle(.white)
-                    Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min · \(recipe.nutritionPerServing.calories) kcal")
+                    Text(details)
                         .font(.footnote)
                         .foregroundStyle(Color.clubLilac)
                 }
@@ -50,6 +50,13 @@ struct FeaturedRecipeCard: View {
             .background(Color.clubNight, in: .rect(cornerRadius: 26))
         }
         .buttonStyle(.plain)
+    }
+
+    /// Leaves out the calories when the recipe has no nutrition, instead of showing "0 kcal".
+    private var details: String {
+        let base = "\(recipe.creator.name) · \(recipe.cookTimeMinutes) min"
+        let nutrition = recipe.nutritionPerServing
+        return nutrition.isEmpty ? base : "\(base) · \(nutrition.calories) kcal"
     }
 }
 

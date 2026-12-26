@@ -20,6 +20,7 @@ struct ClubSearchField: View {
                 .submitLabel(.search)
                 .onSubmit(onSubmit)
                 .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             if !text.isEmpty {
                 Button("Clear search", systemImage: "xmark.circle.fill") {
                     text = ""

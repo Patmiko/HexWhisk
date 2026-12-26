@@ -18,12 +18,11 @@ struct RecipeDetailView: View {
     @State private var openedCreator: Creator?
 
     init(recipe: Recipe) {
-        // The Settings values are only the starting choice; the controls below can override them per recipe.
+        // The Settings unit is only the starting choice; the picker below can override it per recipe.
         _viewModel = State(
             initialValue: RecipeDetailViewModel(
                 recipe: recipe,
-                measurementSystem: UserDefaults.standard.measurementSystem,
-                servings: UserDefaults.standard.defaultServings
+                measurementSystem: UserDefaults.standard.measurementSystem
             )
         )
     }
@@ -41,7 +40,9 @@ struct RecipeDetailView: View {
 
                 creatorRow
                 servingsRow
-                nutrition
+                if !recipe.nutritionPerServing.isEmpty {
+                    nutrition
+                }
 
                 ingredientsHeader
                 Text(viewModel.ingredientsText)
@@ -114,11 +115,11 @@ struct RecipeDetailView: View {
 
     private var servingsRow: some View {
         HStack {
-            Text("^[\(viewModel.servings) serving](inflect: true) · per-serving nutrition")
+            Text(servingsText)
                 .font(.subheadline)
                 .foregroundStyle(Color.clubInk)
             Spacer()
-            Stepper("Servings", value: $viewModel.servings, in: 1...12)
+            Stepper("Servings", value: $viewModel.servings, in: 1...max(12, recipe.servings))
                 .labelsHidden()
         }
     }
@@ -137,16 +138,31 @@ struct RecipeDetailView: View {
         }
     }
 
+    private var servingsText: AttributedString {
+        recipe.nutritionPerServing.isEmpty
+            ? AttributedString(localized: "^[\(viewModel.servings) serving](inflect: true)")
+            : AttributedString(localized: "^[\(viewModel.servings) serving](inflect: true) · per-serving nutrition")
+    }
+
     private var nutrition: some View {
         let values = recipe.nutritionPerServing
-        return HStack(spacing: 6) {
-            metric(value: "\(values.calories)", label: "kcal")
-            metric(value: "\(values.proteinGrams)g", label: "Protein")
-            metric(value: "\(values.carbsGrams)g", label: "Carbs")
-            metric(value: "\(values.fatGrams)g", label: "Fat")
+        let total = viewModel.totalNutrition
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                metric(value: "\(values.calories)", label: "kcal")
+                metric(value: "\(values.proteinGrams)g", label: "Protein")
+                metric(value: "\(values.carbsGrams)g", label: "Carbs")
+                metric(value: "\(values.fatGrams)g", label: "Fat")
+            }
+            .padding(12)
+            .background(Color.clubLavender, in: .rect(cornerRadius: 20))
+
+            Text("Total for ^[\(viewModel.servings) serving](inflect: true): \(total.calories) kcal · \(total.proteinGrams)g P · \(total.carbsGrams)g C · \(total.fatGrams)g F")
+                .font(.footnote)
+                .foregroundStyle(Color.clubMutedInk)
+                .contentTransition(.numericText())
+                .animation(.default, value: viewModel.servings)
         }
-        .padding(12)
-        .background(Color.clubLavender, in: .rect(cornerRadius: 20))
     }
 
     private func metric(value: String, label: String) -> some View {
@@ -190,14 +206,14 @@ struct RecipeDetailView: View {
                 Task { await viewModel.toggleLike(using: recipeService) }
             }
         } label: {
-            Label("\(recipe.likeCount)", systemImage: recipe.isLiked ? "heart.fill" : "heart")
+            iconAndText(recipe.isLiked ? "heart.fill" : "heart", "\(recipe.likeCount)")
         }
         .accessibilityLabel(recipe.isLiked ? "Unlike, \(recipe.likeCount) likes" : "Like, \(recipe.likeCount) likes")
 
         Button {
             isShowingComments = true
         } label: {
-            Label("\(recipe.commentCount)", systemImage: "bubble.left")
+            iconAndText("bubble.left", "\(recipe.commentCount)")
         }
         .accessibilityLabel("Comments, \(recipe.commentCount)")
 
@@ -209,7 +225,18 @@ struct RecipeDetailView: View {
                 Task { await savedRecipes.setSaved(!isSaved, recipe, using: recipeService) }
             }
         } label: {
-            Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")
+            iconAndText(isSaved ? "bookmark.fill" : "bookmark", isSaved ? "Saved" : "Save")
+        }
+        .accessibilityLabel(isSaved ? "Saved" : "Save")
+    }
+
+    /// The bottom bar shows a `Label` as its icon only, which hid the counts and "Saved",
+    /// so the buttons spell out both parts.
+    private func iconAndText(_ systemImage: String, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(text)
+                .monospacedDigit()
         }
     }
 }

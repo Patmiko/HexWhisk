@@ -8,7 +8,6 @@
 enum AppStorageKey {
     static let isDarkModeEnabled = "isDarkModeEnabled"
     static let measurementUnit = "measurementUnit"
-    static let defaultServings = "defaultServings"
     static let dietaryPreference = "dietaryPreference"
     static let isNotifyingNewComments = "isNotifyingNewComments"
     static let isNotifyingLikes = "isNotifyingLikes"

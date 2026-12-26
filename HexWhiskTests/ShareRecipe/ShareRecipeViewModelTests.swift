@@ -27,6 +27,25 @@ struct ShareRecipeViewModelTests {
         #expect(steps == ["Fry the tofu", "Whisk the sauce", "Serve"])
     }
 
+    @Test func aFilledFormNeedsNoHint() {
+        #expect(filledForm().shareHint == nil)
+    }
+
+    @Test func hintListsWhatIsMissing() {
+        let viewModel = filledForm()
+        viewModel.servingsText = ""
+        viewModel.cookTimeText = ""
+
+        #expect(viewModel.shareHint == "Add servings (1–50) and a cook time in minutes to share.")
+    }
+
+    @Test func hintPointsAtBrokenIngredients() {
+        let viewModel = filledForm()
+        viewModel.ingredients.append(IngredientDraft(amountText: "abc", unitText: "", name: "flour"))
+
+        #expect(viewModel.shareHint == "Fix the ingredients marked in red.")
+    }
+
     @Test func emptyIngredientRowsAreIgnored() {
         let viewModel = filledForm()
         viewModel.ingredients.append(IngredientDraft())

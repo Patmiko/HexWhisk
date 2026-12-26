@@ -10,7 +10,6 @@
 enum AppStorageDefault {
     static let isDarkModeEnabled = false
     static let measurementUnit = MeasurementSystem.metric
-    static let defaultServings = 2
     static let dietaryPreference = DietaryPreference.none
     static let isNotifyingNewComments = true
     static let isNotifyingLikes = true

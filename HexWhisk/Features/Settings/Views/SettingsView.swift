@@ -10,7 +10,6 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage(AppStorageKey.isDarkModeEnabled) private var isDarkModeEnabled = AppStorageDefault.isDarkModeEnabled
     @AppStorage(AppStorageKey.measurementUnit) private var measurementUnit = AppStorageDefault.measurementUnit
-    @AppStorage(AppStorageKey.defaultServings) private var defaultServings = AppStorageDefault.defaultServings
     @AppStorage(AppStorageKey.dietaryPreference) private var dietaryPreference = AppStorageDefault.dietaryPreference
     @AppStorage(AppStorageKey.isNotifyingNewComments) private var isNotifyingNewComments = AppStorageDefault.isNotifyingNewComments
     @AppStorage(AppStorageKey.isNotifyingLikes) private var isNotifyingLikes = AppStorageDefault.isNotifyingLikes
@@ -33,11 +32,6 @@ struct SettingsView: View {
                     Picker("Units", selection: $measurementUnit) {
                         ForEach(MeasurementSystem.allCases, id: \.self) { unit in
                             Text(unit.title)
-                        }
-                    }
-                    Picker("Default servings", selection: $defaultServings) {
-                        ForEach(1...8, id: \.self) { count in
-                            Text("\(count)")
                         }
                     }
                     Picker("Dietary preferences", selection: $dietaryPreference) {

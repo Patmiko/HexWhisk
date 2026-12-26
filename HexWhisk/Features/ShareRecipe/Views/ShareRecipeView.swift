@@ -22,11 +22,11 @@ struct ShareRecipeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     mediaField
 
-                    ClubTextField(label: "Recipe name", placeholder: "Midnight miso noodles", text: $viewModel.title, capitalization: .sentences)
+                    ClubTextField(label: "Recipe name", placeholder: "e.g. Midnight miso noodles", text: $viewModel.title, capitalization: .sentences)
 
                     HStack(alignment: .top, spacing: 12) {
-                        ClubTextField(label: "Servings", placeholder: "2", text: $viewModel.servingsText, keyboardType: .numberPad)
-                        ClubTextField(label: "Cook time · minutes", placeholder: "20", text: $viewModel.cookTimeText, keyboardType: .numberPad)
+                        ClubTextField(label: "Servings", placeholder: "e.g. 2", text: $viewModel.servingsText, keyboardType: .numberPad)
+                        ClubTextField(label: "Cook time · minutes", placeholder: "e.g. 20", text: $viewModel.cookTimeText, keyboardType: .numberPad)
                     }
 
                     difficultyPicker
@@ -60,6 +60,14 @@ struct ShareRecipeView: View {
                         }
                     }
                     .disabled(!viewModel.canShare)
+
+                    if let shareHint = viewModel.shareHint {
+                        Text(shareHint)
+                            .font(.footnote)
+                            .foregroundStyle(Color.clubMutedInk)
+                            .frame(maxWidth: .infinity)
+                            .multilineTextAlignment(.center)
+                    }
 
                     Text("Recipe, photos & videos will be public on your profile.")
                         .font(.footnote)

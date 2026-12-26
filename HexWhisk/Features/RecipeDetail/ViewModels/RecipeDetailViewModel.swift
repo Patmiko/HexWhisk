@@ -18,11 +18,11 @@ final class RecipeDetailViewModel {
 
     private let logger = Logger.app("RecipeDetail")
 
-    /// `servings` starts at the Settings value, so the ingredients are scaled for how many you cook for.
-    init(recipe: Recipe, measurementSystem: MeasurementSystem, servings: Int) {
+    /// `servings` starts at the recipe's own count; the stepper scales the ingredients from there.
+    init(recipe: Recipe, measurementSystem: MeasurementSystem) {
         self.recipe = recipe
         self.measurementSystem = measurementSystem
-        self.servings = servings
+        servings = max(recipe.servings, 1)
     }
 
     /// Scales for the chosen servings first, then converts to the chosen system.
@@ -31,6 +31,11 @@ final class RecipeDetailViewModel {
         return recipe.ingredients
             .map { $0.scaled(by: factor).displayText(in: measurementSystem) }
             .joined(separator: " · ")
+    }
+
+    /// Nutrition for everything you cook at the chosen servings. Per-serving values don't change with the count.
+    var totalNutrition: Nutrition {
+        recipe.nutritionPerServing.times(servings)
     }
 
     /// Refreshes the recipe. On failure the list's copy stays on screen.

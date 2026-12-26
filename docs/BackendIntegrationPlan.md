@@ -228,7 +228,7 @@ Actions that must go through the gate:
 | Menu panel | **Invite Friends** (it shares *your* profile link, so it needs your handle) | none, uses the session |
 | Menu panel | **Settings → account rows** | see Phase 8 |
 
-Things that stay **open to guests**: Discover, Search, recipe detail, **reading** comments, and the Settings rows for units, dark mode and default servings.
+Things that stay **open to guests**: Discover, Search, recipe detail, **reading** comments, and the Settings rows for units and dark mode.
 
 Tabs that need an account must **not** be hidden or disabled (course rule). Show an explanation in the tab instead:
 
@@ -436,7 +436,7 @@ Build them with `URL(string:)` and handle the optional with `guard let` or `??`,
 | Button | Now | Should |
 | --- | --- | --- |
 | Creator avatar + name (under the photo) | ❌ Not tappable | Open `CreatorProfileView` (Phase 6) |
-| Servings stepper, Units picker | ✅ Work | Keep. Start the stepper at **Default servings** from Settings (today the setting isn't used) |
+| Servings stepper, Units picker | ✅ Work | Keep. The stepper starts at the recipe's own servings (Default servings setting removed, 11 Dec) |
 | ♥ Like | ⚠️ Local only, always starts unliked | Gate + API, start from `isLiked` |
 | 💬 Comments | ✅ Opens sheet | Keep. Guests can read |
 | Save | ⚠️ Local only | Gate + API |
@@ -477,7 +477,7 @@ Build them with `URL(string:)` and handle the optional with `guard let` or `??`,
 | --- | --- | --- |
 | Account header | ❌ Spinner **forever** if the profile fails to load or you're logged out (`try?` → `nil`) | Logged out → "Log in" row (gate). Error → message + retry |
 | Units, Dark mode | ✅ Used by the app | Keep |
-| Default servings | ⚠️ Saved but **never read** | Use it in recipe detail (above) |
+| Default servings | Removed (11 Dec) | Detail starts at the recipe's own servings |
 | Dietary preferences | ⚠️ Saved but never read | Either filter or hint in Discover/Search, or remove it |
 | Notification toggles (3) | ⚠️ Saved but there are no notifications | Remove for now, or label them "coming soon". Push notifications need APNs plus backend work, which is out of scope |
 | Public profile | ⚠️ Local only, backend has no such field | Keep the toggle and make it real (Phase 0.3):<br>• The **server** is the source of truth, so remove the `@AppStorage(isProfilePublic)` key and its default.<br>• The toggle starts from `profile.isPublic`. Changing it sends `PATCH /profiles/me { isPublic }` optimistically and rolls back with an error message if that fails.<br>• Footer text: "When off, others see only your name and photo on your profile. Your recipes stay public."<br>• Show it only when logged in. |

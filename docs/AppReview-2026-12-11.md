@@ -45,20 +45,20 @@ Branch `feature/backend-integration` (35c130e). I tested it on the iPhone 16e Si
   - After sharing a recipe, Discover only updates on pull to refresh.
   - Profile has no refresh at all. It reloads only when `session.generation` changes (`ProfileView.swift:25`), so it kept showing two deleted recipes.
   - Fix: after a successful share, bump a counter in a shared store or the session, and include it in the `.task(id:)` of Discover and Profile. Also add `.refreshable` to Profile and Saved.
-- **B2: The detail action bar hides its text.**
+- **B2: The detail action bar hides its text.** ✅ *Fixed 11 Dec: the buttons use an explicit icon + text `HStack`, because the bar ignores `.labelStyle(.titleAndIcon)`.*
   - `socialActions` sits in `ToolbarItemGroup(placement: .bottomBar)` (`RecipeDetailView.swift:68`).
   - On iOS 26+ the bottom bar shows `Label`s as icons only, so the like count, the comment count and "Saved" never appear. The design shows all three.
   - Fix: use `.labelStyle(.titleAndIcon)`, or put the bar in a `safeAreaInset(edge: .bottom)` with your own layout.
-- **B3: The Share form doesn't say why Share is disabled.**
+- **B3: The Share form doesn't say why Share is disabled.** ✅ *Fixed 11 Dec: `ShareRecipeViewModel.shareHint` lists what's missing under the button; placeholders now read "e.g. 2" / "e.g. 20".*
   - `canShare` (`ShareRecipeViewModel.swift:~100`) needs servings and cook time, but the empty fields show placeholders that look like filled-in values.
   - Fix: use clearer placeholders such as "e.g. 2", and show a hint like "Add servings and cook time to share".
-- **B4: Search capitalizes the query.**
+- **B4: Search capitalizes the query.** ✅ *Fixed 11 Dec.*
   - `ClubSearchField` disables autocorrect but not capitalization, so the headline reads "A little noodles magic." even when you typed "Noodles".
   - Fix: add `.textInputAutocapitalization(.never)`.
-- **B5: The detail screen starts at the Default servings setting** (`RecipeDetailView.swift:26`), not `recipe.servings`. This may be on purpose, but "6 servings" on a 2-serving recipe is surprising. At least show the original serving count.
+- **B5: The detail screen starts at the Default servings setting** (`RecipeDetailView.swift:26`), not `recipe.servings`. This may be on purpose, but "6 servings" on a 2-serving recipe is surprising. At least show the original serving count. ✅ *Fixed 11 Dec: detail opens at `recipe.servings`; the unused Default servings setting was removed. Detail also shows a total-nutrition line that follows the stepper.*
 - **B6: Video slides have no poster image.** The backend sends `thumbnailUrl: null`. Either create a thumbnail on the server, or make one on the device with `AVAssetImageGenerator`.
 - **B7: Help and About go to a domain that doesn't exist.** Point them to a page that exists (a GitHub README, or `mailto:` for feedback), or show an in-app About sheet.
-- **B8: Recipes without nutrition show zeros.** They display "0 kcal · 0g protein" and a row of 0s. Hide the nutrition line and card when every value is 0, or make nutrition optional in the model.
+- **B8: Recipes without nutrition show zeros.** They display "0 kcal · 0g protein" and a row of 0s. Hide the nutrition line and card when every value is 0, or make nutrition optional in the model. ✅ *Fixed 11 Dec: cards and detail hide nutrition when every value is 0.*
 - **B9: Taps during the back animation can open a card.** A tap made while the back transition was still running landed on a list card. This is minor and usually needs fast tapping.
 
 ## 3. Dead code and refactoring opportunities

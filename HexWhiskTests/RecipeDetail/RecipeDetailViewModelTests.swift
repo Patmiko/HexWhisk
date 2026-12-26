@@ -11,7 +11,25 @@ import Testing
 @MainActor
 struct RecipeDetailViewModelTests {
     private func viewModel() -> RecipeDetailViewModel {
-        RecipeDetailViewModel(recipe: SampleData.misoNoodles, measurementSystem: .metric, servings: 2)
+        RecipeDetailViewModel(recipe: SampleData.misoNoodles, measurementSystem: .metric)
+    }
+
+    @Test func startsAtTheRecipesOwnServings() {
+        #expect(viewModel().servings == SampleData.misoNoodles.servings)
+    }
+
+    @Test func totalNutritionFollowsTheServings() {
+        let viewModel = viewModel()
+        viewModel.servings = 4
+
+        let perServing = SampleData.misoNoodles.nutritionPerServing
+        #expect(viewModel.totalNutrition.calories == perServing.calories * 4)
+        #expect(viewModel.totalNutrition.proteinGrams == perServing.proteinGrams * 4)
+    }
+
+    @Test func zeroNutritionCountsAsEmpty() {
+        #expect(Nutrition(calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0).isEmpty)
+        #expect(!SampleData.misoNoodles.nutritionPerServing.isEmpty)
     }
 
     @Test func likeUsesTheServerCount() async {

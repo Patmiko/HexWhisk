@@ -40,9 +40,11 @@ struct RecipeCard: View {
             Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min")
                 .font(.footnote)
                 .foregroundStyle(Color.clubMutedInk)
-            Text("\(recipe.nutritionPerServing.calories) kcal · \(recipe.nutritionPerServing.proteinGrams)g protein")
-                .font(.footnote)
-                .foregroundStyle(Color.clubInk)
+            if !recipe.nutritionPerServing.isEmpty {
+                Text("\(recipe.nutritionPerServing.calories) kcal · \(recipe.nutritionPerServing.proteinGrams)g protein")
+                    .font(.footnote)
+                    .foregroundStyle(Color.clubInk)
+            }
             if let tag = recipe.tags.first {
                 Text(tag.title)
                     .font(.caption)

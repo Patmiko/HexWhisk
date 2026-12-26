@@ -83,9 +83,8 @@ final class ShareRecipeViewModel {
     }
 
     var recipeTotalText: String {
-        let perServing = nutritionPerServing
-        let count = max(servings ?? 1, 1)
-        return "Recipe total: \(perServing.calories * count) kcal · \(perServing.proteinGrams * count)g P · \(perServing.carbsGrams * count)g C · \(perServing.fatGrams * count)g F"
+        let total = nutritionPerServing.times(max(servings ?? 1, 1))
+        return "Recipe total: \(total.calories) kcal · \(total.proteinGrams)g P · \(total.carbsGrams)g C · \(total.fatGrams)g F"
     }
 
     /// Rows the cook typed something into; empty rows are ignored.
@@ -109,6 +108,36 @@ final class ShareRecipeViewModel {
             && filledIngredients.allSatisfy { $0.problem() == nil }
             && Self.stepCountRange.contains(steps.count)
             && isNutritionValid
+    }
+
+    /// Says what still stops the recipe from being shared, so a disabled button isn't a mystery.
+    /// `nil` when it can be shared, or while it's busy sharing or loading media.
+    var shareHint: String? {
+        guard !canShare, !isSharing, !isLoadingMedia, !isFinishingUpload else { return nil }
+        var missing: [String] = []
+        if title.trimmingCharacters(in: .whitespaces).isEmpty { missing.append("a name") }
+        if servings == nil { missing.append("servings (1–50)") }
+        if cookTimeMinutes == nil { missing.append("a cook time in minutes") }
+        if filledIngredients.isEmpty { missing.append("an ingredient") }
+        if steps.isEmpty { missing.append("a step") }
+
+        var hints: [String] = []
+        if !missing.isEmpty {
+            hints.append("Add \(missing.formatted(.list(type: .and))) to share.")
+        }
+        if !filledIngredients.allSatisfy({ $0.problem() == nil }) {
+            hints.append("Fix the ingredients marked in red.")
+        }
+        if !Self.ingredientCountRange.contains(filledIngredients.count) && !filledIngredients.isEmpty {
+            hints.append("Use at most \(Self.ingredientCountRange.upperBound) ingredients.")
+        }
+        if steps.count > Self.stepCountRange.upperBound {
+            hints.append("Use at most \(Self.stepCountRange.upperBound) steps.")
+        }
+        if !isNutritionValid {
+            hints.append("Nutrition values must be whole numbers up to \(Self.nutritionRange.upperBound).")
+        }
+        return hints.isEmpty ? nil : hints.joined(separator: " ")
     }
 
     /// Whether closing the form would throw away something the cook typed or picked.
