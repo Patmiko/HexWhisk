@@ -33,11 +33,17 @@ struct AuthFlowView: View {
     private func screen(for route: AuthRoute) -> some View {
         switch route {
         case .login:
-            LoginView(onForgotPassword: { show(.resetPassword) }, onCreateAccount: { show(.register) })
+            LoginView(
+                onForgotPassword: { show(.resetPassword) },
+                onCreateAccount: { show(.register) },
+                onLoggedIn: { dismiss() }
+            )
         case .register:
-            RegisterView(onSignIn: { show(.login) })
+            RegisterView(onSignIn: { show(.login) }, onRegistered: { show(.checkInbox(email: $0)) })
         case .resetPassword:
             ResetPasswordView()
+        case .checkInbox(let email):
+            CheckInboxView(email: email) { show(.login) }
         }
     }
 
@@ -54,4 +60,5 @@ struct AuthFlowView: View {
 
 #Preview {
     AuthFlowView(startRoute: .login)
+        .environment(SessionStore.preview(isLoggedIn: false))
 }

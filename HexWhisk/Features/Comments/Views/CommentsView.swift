@@ -8,11 +8,19 @@
 import SwiftUI
 
 struct CommentsView: View {
-    @Environment(\.recipeService) private var recipeService
+    /// Called when a logged-out user tries to comment, reply or like. Reading stays open to guests.
+    let onLoginRequired: () -> Void
+    /// Called with a comment's author when their avatar or name is tapped.
+    let onOpenProfile: (Creator) -> Void
+
+    @Environment(\.commentService) private var commentService
+    @Environment(SessionStore.self) private var session
     @State private var viewModel: CommentsViewModel
     @FocusState private var isComposerFocused: Bool
 
-    init(recipe: Recipe) {
+    init(recipe: Recipe, onLoginRequired: @escaping () -> Void, onOpenProfile: @escaping (Creator) -> Void) {
+        self.onLoginRequired = onLoginRequired
+        self.onOpenProfile = onOpenProfile
         _viewModel = State(initialValue: CommentsViewModel(recipe: recipe))
     }
 
@@ -24,19 +32,23 @@ struct CommentsView: View {
                 .padding(.bottom, 12)
 
             LoadStateView(state: viewModel.state) {
-                await viewModel.load(using: recipeService)
+                await viewModel.load(using: commentService)
             } content: { comments in
                 commentList(comments)
             }
         }
         .safeAreaInset(edge: .bottom) {
-            composer
+            if session.isLoggedIn {
+                composer
+            } else {
+                joinPrompt
+            }
         }
         .background(Color.clubBackground.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task {
-            await viewModel.load(using: recipeService)
+            await viewModel.load(using: commentService)
         }
     }
 
@@ -64,15 +76,27 @@ struct CommentsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(comments) { comment in
                         CommentRow(comment: comment) {
-                            viewModel.toggleLike(comment.id)
+                            whenLoggedIn { Task { await viewModel.toggleLike(comment, using: commentService) } }
                         } onReply: {
-                            viewModel.reply(to: comment)
-                            isComposerFocused = true
+                            whenLoggedIn {
+                                viewModel.reply(to: comment)
+                                isComposerFocused = true
+                            }
+                        } onOpenAuthor: {
+                            onOpenProfile(comment.author)
+                        }
+                        .contextMenu {
+                            deleteButton(for: comment)
                         }
 
                         ForEach(comment.replies) { reply in
                             CommentRow(comment: reply, isReply: true) {
-                                viewModel.toggleLike(reply.id)
+                                whenLoggedIn { Task { await viewModel.toggleLike(reply, using: commentService) } }
+                            } onOpenAuthor: {
+                                onOpenProfile(reply.author)
+                            }
+                            .contextMenu {
+                                deleteButton(for: reply)
                             }
                             .padding(.leading, 12)
                             .overlay(alignment: .leading) {
@@ -91,8 +115,43 @@ struct CommentsView: View {
         }
     }
 
+    /// Only on your own comments; an empty menu doesn't open at all.
+    @ViewBuilder
+    private func deleteButton(for comment: RecipeComment) -> some View {
+        if session.isLoggedIn, comment.author.id == session.profile?.creator.id {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                Task { await viewModel.delete(comment, using: commentService) }
+            }
+        }
+    }
+
+    private func whenLoggedIn(_ action: () -> Void) {
+        if session.isLoggedIn {
+            action()
+        } else {
+            onLoginRequired()
+        }
+    }
+
+    private var joinPrompt: some View {
+        ClubPrimaryButton(title: "Log in to join the chatter", action: onLoginRequired)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.clubBackground)
+            .overlay(alignment: .top) {
+                Divider()
+            }
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let errorMessage = viewModel.errorMessage {
+                Label(errorMessage, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 4)
+            }
+
             if let replyingTo = viewModel.replyingTo {
                 HStack {
                     Text("Replying to \(Text(replyingTo.author.name).bold().foregroundStyle(Color.clubInk))")
@@ -119,7 +178,7 @@ struct CommentsView: View {
                     }
 
                 Button("Send", systemImage: "arrow.up") {
-                    Task { await viewModel.send(using: recipeService) }
+                    Task { await viewModel.send(using: commentService) }
                 }
                 .labelStyle(.iconOnly)
                 .font(.subheadline.weight(.semibold))
@@ -142,6 +201,7 @@ struct CommentsView: View {
 #Preview {
     Text("Recipe")
         .sheet(isPresented: .constant(true)) {
-            CommentsView(recipe: SampleData.misoNoodles)
+            CommentsView(recipe: SampleData.misoNoodles) {} onOpenProfile: { _ in }
         }
+        .environment(SessionStore.preview(isLoggedIn: false))
 }

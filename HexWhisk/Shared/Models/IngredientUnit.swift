@@ -55,6 +55,18 @@ enum IngredientUnit: Hashable, Codable, RawRepresentable {
         }
     }
 
+    /// The name shown in the unit suggestions menu.
+    var title: String {
+        switch self {
+        case .grams: "grams (g)"
+        case .milliliters: "milliliters (ml)"
+        case .tablespoons: "tablespoons (tbsp)"
+        case .teaspoons: "teaspoons (tsp)"
+        case .pieces: "pieces"
+        case .other(let code): code
+        }
+    }
+
     /// The short label shown after an unconverted amount; empty for pieces.
     var label: String {
         switch self {

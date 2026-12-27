@@ -25,14 +25,13 @@ struct RecipeSearchView: View {
         .background(Color.clubBackground.ignoresSafeArea())
         .navigationTitle("Find your craving")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            await viewModel.load(using: recipeService)
+        .task(id: viewModel.recipeQuery) {
+            await viewModel.search(using: recipeService)
         }
     }
 
-    private func results(for recipes: [Recipe]) -> some View {
-        let results = viewModel.results(in: recipes)
-        return ScrollView {
+    private func results(for results: [Recipe]) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(viewModel.heading)
                     .font(.largeTitle.bold())
@@ -111,4 +110,6 @@ struct RecipeSearchView: View {
         RecipeSearchView(route: RecipeSearchRoute(query: "noodles", tag: .vegetarian))
     }
     .environment(SavedRecipesStore())
+    .environment(AppRouter())
+    .environment(SessionStore.preview())
 }

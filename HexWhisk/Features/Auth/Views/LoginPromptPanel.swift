@@ -26,8 +26,6 @@ struct LoginPromptPanel: View {
                     open(.login)
                 }
 
-                ContinueWithAppleButton(height: 46)
-
                 HStack(spacing: 4) {
                     Text("No account?")
                         .foregroundStyle(Color.clubInk)
@@ -43,8 +41,7 @@ struct LoginPromptPanel: View {
     }
 
     private func open(_ route: AuthRoute) {
-        router.presentedOverlay = nil
-        router.presentedAuthRoute = route
+        router.openAuth(route)
     }
 }
 

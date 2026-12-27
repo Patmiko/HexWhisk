@@ -112,11 +112,13 @@ Full details and a try-it-out UI are in Swagger at `/api`. Signed-in requests se
 | DELETE | /comments/:id | author or staff | Delete comment |
 | POST, DELETE | /comments/:id/like | required | Comment like |
 | GET | /profiles/me | required | Profile |
-| PATCH | /profiles/me | required | Edit profile (multipart, avatar field) |
+| PATCH | /profiles/me | required | Edit profile (multipart, avatar field), including `isPublic` |
+| DELETE | /profiles/me | required | Delete your account and everything you posted (body: `password`) |
 | DELETE | /profiles/me/avatar | required | Remove profile picture |
 | GET | /profiles/me/activity | required | Profile activity |
-| GET | /profiles/:handle | optional | Another cook's profile |
-| POST, DELETE | /profiles/:handle/follow | required | Follow button |
+| GET | /profiles/:handle | optional | Another cook's profile (private ones show only `creator` and `isPublic` to others) |
+| POST, DELETE | /profiles/:handle/follow | required | Follow button (following a private profile answers 403) |
+| GET | /config/upload-limits | - | Upload limits the app checks before sending files |
 
 Notes for the app:
 
@@ -127,6 +129,8 @@ Notes for the app:
 - A recipe has `media`: an ordered list of `{ id, type: "image" | "video", url, thumbnailUrl }`. `photoUrl` is the cover for cards: the first photo, or the first video's thumbnail.
 - Uploads: photos are PNG, JPEG, HEIC, WebP or GIF up to 10 MB; videos are MP4 or MOV up to 200 MB. Comments and avatars take photos only. Files are deleted when their recipe, comment or avatar is removed.
 - New accounts get a handle from their email (for example `mika.moon`), which they can change with `PATCH /profiles/me`.
+- Private profiles (`isPublic: false`) hide bio, location and counts from everyone except the owner and staff. Recipes and comments stay public. Existing followers stay and can unfollow, but nobody new can follow.
+- Deleting an account (`DELETE /profiles/me`) needs the current password, removes the user's recipes, comments, likes, saves and follows through database cascades, and deletes their files: avatar, recipe media and images of every removed comment.
 - Admin user management (`/user/...`): moderators and admins can disable normal users, only admins can disable moderators, nobody can disable an admin or themselves.
 
 ## Security rules
@@ -135,7 +139,7 @@ Notes for the app:
 - Email links have their own token types: a verification or reset link can never be used as a login token, and a reset link works only once.
 - Passwords are 8 to 72 characters. Emails are matched case-insensitively.
 - Registering again with an email that was never verified replaces that account's password and sends a new link. `/auth/forgot-password` and `/auth/resend-verification` answer the same whether or not the email exists.
-- Rate limits per client IP: login 20 per 15 minutes; register 10, resend-verification 5, forgot-password 5 and reset-password 10 per hour; recipe creation 30 and gallery uploads 60 per hour; comments 30 per 10 minutes; profile edits 30 per hour. Over the limit the API answers 429 with `Retry-After`. Set `RATE_LIMIT_DISABLED=true` to turn them off (the e2e tests do, except `rate-limit.e2e-spec.ts`). Behind a reverse proxy, enable Express `trust proxy` so limits see the real client IP.
+- Rate limits per client IP: login 20 per 15 minutes; account deletion 5 per hour; register 10, resend-verification 5, forgot-password 5 and reset-password 10 per hour; recipe creation 30 and gallery uploads 60 per hour; comments 30 per 10 minutes; profile edits 30 per hour. Over the limit the API answers 429 with `Retry-After`. Set `RATE_LIMIT_DISABLED=true` to turn them off (the e2e tests do, except `rate-limit.e2e-spec.ts`). Behind a reverse proxy, enable Express `trust proxy` so limits see the real client IP.
 - Fields can be left out of an update but not set to `null` (400). Database conflicts answer 409 (taken handle or email) or 404 (record just deleted) instead of 500.
 
 ## Tests

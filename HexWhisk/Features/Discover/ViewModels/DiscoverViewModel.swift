@@ -26,14 +26,10 @@ final class DiscoverViewModel {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
-    func loadIfNeeded(using service: any RecipeService) async {
-        guard state.value == nil else { return }
-        await load(using: service)
-    }
-
+    /// Keeps the current list on screen while it reloads.
     func load(using service: any RecipeService) async {
         do {
-            state = .loaded(try await service.fetchRecipes())
+            state = .loaded(try await service.fetchRecipes(RecipeQuery()))
         } catch is CancellationError {
             return
         } catch {

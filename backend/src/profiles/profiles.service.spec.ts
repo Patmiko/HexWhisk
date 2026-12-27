@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import * as bcrypt from "bcrypt";
+
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 
 import { MediaService } from "../media/media.service";
@@ -6,12 +13,16 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ProfilesService } from "./profiles.service";
 
 const prismaMock = {
-  user: { findUnique: jest.fn(), update: jest.fn() },
+  user: { findUnique: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  recipeMedia: { findMany: jest.fn() },
+  commentImage: { findMany: jest.fn() },
   follow: { upsert: jest.fn(), deleteMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), findMany: jest.fn() },
   recipeLike: { findMany: jest.fn() },
   comment: { findMany: jest.fn() },
 };
-const mediaMock = { saveImage: jest.fn(), deleteFile: jest.fn() };
+const mediaMock = { saveImage: jest.fn(), deleteFile: jest.fn(), deleteFiles: jest.fn() };
+
+const viewer = { id: "viewer", email: "viewer@hexwhisk.app", role: "USER" as const };
 
 const mikaRow = {
   id: "mika-id",
@@ -21,8 +32,10 @@ const mikaRow = {
   email: "mika@hexwhisk.app",
   bio: "Spicy recipes.",
   location: "Tokyo, JP",
+  isPublic: true,
   _count: { recipes: 2, followers: 5, following: 1 },
 };
+const privateMikaRow = { ...mikaRow, isPublic: false };
 
 describe("ProfilesService", () => {
   let service: ProfilesService;
@@ -46,6 +59,7 @@ describe("ProfilesService", () => {
     prismaMock.user.findUnique.mockResolvedValue(mikaRow);
     await expect(service.findMine("mika-id")).resolves.toEqual({
       creator: { id: "mika-id", name: "Mika Moon", handle: "mikamoon", avatarUrl: null },
+      isPublic: true,
       email: "mika@hexwhisk.app",
       location: "Tokyo, JP",
       bio: "Spicy recipes.",
@@ -59,11 +73,52 @@ describe("ProfilesService", () => {
     prismaMock.user.findUnique.mockResolvedValue(mikaRow);
     prismaMock.follow.findUnique.mockResolvedValue({ followerId: "viewer", followingId: "mika-id" });
 
-    const profile = await service.findByHandle("MikaMoon", "viewer");
+    const profile = await service.findByHandle("MikaMoon", viewer);
 
     expect(prismaMock.user.findUnique.mock.calls[0][0].where).toEqual({ handle: "mikamoon" });
     expect(profile.email).toBeUndefined();
     expect(profile.isFollowing).toBe(true);
+  });
+
+  describe("private profiles", () => {
+    it("shows only name, handle and avatar to other people and guests", async () => {
+      prismaMock.user.findUnique.mockResolvedValue(privateMikaRow);
+      const limited = {
+        creator: { id: "mika-id", name: "Mika Moon", handle: "mikamoon", avatarUrl: null },
+        isPublic: false,
+      };
+
+      await expect(service.findByHandle("mikamoon", viewer)).resolves.toEqual(limited);
+      await expect(service.findByHandle("mikamoon")).resolves.toEqual(limited);
+      expect(prismaMock.follow.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("shows everything to the owner and to staff", async () => {
+      prismaMock.user.findUnique.mockResolvedValue(privateMikaRow);
+      prismaMock.follow.findUnique.mockResolvedValue(null);
+      const owner = { id: "mika-id", email: "mika@hexwhisk.app", role: "USER" as const };
+      const moderator = { id: "mod-id", email: "mod@hexwhisk.app", role: "MODERATOR" as const };
+
+      await expect(service.findByHandle("mikamoon", owner)).resolves.toMatchObject({
+        isPublic: false,
+        bio: "Spicy recipes.",
+        recipeCount: 2,
+      });
+      await expect(service.findByHandle("mikamoon", moderator)).resolves.toMatchObject({
+        followerCount: 5,
+      });
+    });
+
+    it("saves a visibility change", async () => {
+      prismaMock.user.findUnique
+        .mockResolvedValueOnce({ id: "mika-id", avatarUrl: null })
+        .mockResolvedValueOnce(privateMikaRow);
+
+      const profile = await service.updateMine("mika-id", { isPublic: false });
+
+      expect(prismaMock.user.update.mock.calls[0][0].data).toMatchObject({ isPublic: false });
+      expect(profile.isPublic).toBe(false);
+    });
   });
 
   it("throws for an unknown handle", async () => {
@@ -140,7 +195,7 @@ describe("ProfilesService", () => {
 
   describe("follow", () => {
     it("follows another cook", async () => {
-      prismaMock.user.findUnique.mockResolvedValue({ id: "mika-id" });
+      prismaMock.user.findUnique.mockResolvedValue({ id: "mika-id", isPublic: true });
       prismaMock.follow.count.mockResolvedValue(6);
       await expect(service.follow("viewer", "mikamoon")).resolves.toEqual({
         isFollowing: true,
@@ -149,8 +204,58 @@ describe("ProfilesService", () => {
     });
 
     it("refuses to follow yourself", async () => {
-      prismaMock.user.findUnique.mockResolvedValue({ id: "mika-id" });
+      prismaMock.user.findUnique.mockResolvedValue({ id: "mika-id", isPublic: true });
       await expect(service.follow("mika-id", "mikamoon")).rejects.toThrow(BadRequestException);
+    });
+
+    it("refuses to follow a private profile but still lets you unfollow it", async () => {
+      prismaMock.user.findUnique.mockResolvedValue({ id: "mika-id", isPublic: false });
+      prismaMock.follow.count.mockResolvedValue(4);
+
+      await expect(service.follow("viewer", "mikamoon")).rejects.toThrow(ForbiddenException);
+      expect(prismaMock.follow.upsert).not.toHaveBeenCalled();
+      await expect(service.unfollow("viewer", "mikamoon")).resolves.toEqual({
+        isFollowing: false,
+        followerCount: 4,
+      });
+    });
+  });
+
+  describe("deleteMine", () => {
+    const passwordHash = bcrypt.hashSync("correct horse", 4);
+
+    it("refuses a wrong password and keeps the account", async () => {
+      prismaMock.user.findUnique.mockResolvedValue({ password: passwordHash, avatarUrl: null });
+
+      await expect(service.deleteMine("mika-id", "wrong")).rejects.toThrow(ForbiddenException);
+      expect(prismaMock.user.delete).not.toHaveBeenCalled();
+      expect(mediaMock.deleteFiles).not.toHaveBeenCalled();
+    });
+
+    it("deletes the account, then the avatar, recipe media and comment images", async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        password: passwordHash,
+        avatarUrl: "/media/avatars/a.png",
+      });
+      prismaMock.recipeMedia.findMany.mockResolvedValue([
+        { url: "/media/recipes/v.mp4", thumbnailUrl: "/media/recipes/t.jpg" },
+      ]);
+      prismaMock.commentImage.findMany.mockResolvedValue([{ url: "/media/comments/c.png" }]);
+
+      await service.deleteMine("mika-id", "correct horse");
+
+      expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "mika-id" } });
+      expect(mediaMock.deleteFiles).toHaveBeenCalledWith([
+        "/media/avatars/a.png",
+        "/media/recipes/v.mp4",
+        "/media/recipes/t.jpg",
+        "/media/comments/c.png",
+      ]);
+    });
+
+    it("throws for a missing user", async () => {
+      prismaMock.user.findUnique.mockResolvedValue(null);
+      await expect(service.deleteMine("gone", "x")).rejects.toThrow(NotFoundException);
     });
   });
 

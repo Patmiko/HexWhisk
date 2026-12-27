@@ -39,10 +39,13 @@ final class SavedViewModel {
         selectedTag = selectedTag == tag ? nil : tag
     }
 
-    func load(using service: any RecipeService) async {
-        guard state.value == nil else { return }
+    /// Reloads on every visit, so recipes saved on other screens show up. The store takes the
+    /// server's list too, which keeps the bookmarks right if something was saved on another device.
+    func load(using service: any RecipeService, savedRecipes: SavedRecipesStore) async {
         do {
-            state = .loaded(try await service.fetchRecipes())
+            let recipes = try await service.fetchSaved()
+            savedRecipes.replace(with: recipes)
+            state = .loaded(recipes)
         } catch is CancellationError {
             return
         } catch {

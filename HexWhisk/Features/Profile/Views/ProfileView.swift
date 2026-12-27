@@ -9,18 +9,34 @@ import SwiftUI
 
 struct ProfileView: View {
     @Environment(\.recipeService) private var recipeService
+    @Environment(\.profileService) private var profileService
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
     @State private var viewModel = ProfileViewModel()
 
     var body: some View {
         BaseScreenView(title: AppTab.profile.navigationTitle) {
-            LoadStateView(state: viewModel.state) {
-                await viewModel.load(using: recipeService)
-            } content: { content in
-                profile(content)
-            }
-            .task {
-                await viewModel.load(using: recipeService)
+            if session.isLoggedIn {
+                LoadStateView(state: viewModel.state) {
+                    await viewModel.load(profiles: profileService, recipes: recipeService)
+                } content: { content in
+                    profile(content)
+                }
+                // An array, because `.task(id:)` needs one Equatable value and tuples aren't Equatable.
+                .task(id: [session.generation, session.recipesVersion]) {
+                    await viewModel.loadIfNeeded(
+                        for: session.generation,
+                        recipesVersion: session.recipesVersion,
+                        profiles: profileService,
+                        recipes: recipeService
+                    )
+                }
+            } else {
+                LoginRequiredView(
+                    title: "Your kitchen awaits",
+                    systemImage: "person.crop.circle",
+                    message: "Log in to see your recipes, followers and activity."
+                )
             }
         }
     }
@@ -29,7 +45,9 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 ProfileHeaderCard(profile: content.profile) {
-                    router.presentedSheet = .settings
+                    Button("Edit") {
+                        router.presentedSheet = .settings
+                    }
                 }
 
                 Picker("Section", selection: $viewModel.section) {
@@ -52,6 +70,9 @@ struct ProfileView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 24)
+        }
+        .refreshable {
+            await viewModel.load(profiles: profileService, recipes: recipeService)
         }
     }
 
@@ -123,4 +144,5 @@ struct ProfileView: View {
     ProfileView()
         .environment(AppRouter())
         .environment(SavedRecipesStore())
+        .environment(SessionStore.preview())
 }

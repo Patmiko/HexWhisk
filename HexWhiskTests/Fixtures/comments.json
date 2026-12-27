@@ -1,0 +1,54 @@
+[
+    {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "parentId": null,
+        "author": {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "name": "Luna Chen",
+            "handle": "lunachen",
+            "avatarUrl": null
+        },
+        "text": "Made this at 1am and zero regrets. The chili crisp tofu is unreal.",
+        "createdAt": "2026-12-10T10:28:02.796Z",
+        "likeCount": 2,
+        "isLiked": false,
+        "images": [],
+        "mentionedName": null,
+        "replies": [
+            {
+                "id": "00000000-0000-4000-8000-000000000202",
+                "parentId": "00000000-0000-4000-8000-000000000201",
+                "author": {
+                    "id": "00000000-0000-4000-8000-000000000011",
+                    "name": "Jules Park",
+                    "handle": "julespark",
+                    "avatarUrl": null
+                },
+                "text": "Try it with a soft egg on top next time!",
+                "createdAt": "2026-12-10T10:58:02.801Z",
+                "likeCount": 0,
+                "isLiked": false,
+                "images": [],
+                "mentionedName": null,
+                "replies": []
+            },
+            {
+                "id": "00000000-0000-4000-8000-000000000203",
+                "parentId": "00000000-0000-4000-8000-000000000201",
+                "author": {
+                    "id": "00000000-0000-4000-8000-000000000010",
+                    "name": "Mika Moon",
+                    "handle": "mikamoon",
+                    "avatarUrl": null
+                },
+                "text": "Ooh adding that to the recipe notes \u2726",
+                "createdAt": "2026-12-10T11:28:02.805Z",
+                "likeCount": 0,
+                "isLiked": false,
+                "images": [],
+                "mentionedName": "Jules Park",
+                "replies": []
+            }
+        ]
+    }
+]

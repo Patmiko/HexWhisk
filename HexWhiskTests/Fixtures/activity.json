@@ -1,0 +1,50 @@
+[
+    {
+        "id": "follow:00000000-0000-4000-8000-000000000012",
+        "message": "Luna Chen started following you",
+        "createdAt": "2026-12-10T12:28:02.794Z",
+        "recipeId": null
+    },
+    {
+        "id": "follow:00000000-0000-4000-8000-000000000011",
+        "message": "Jules Park started following you",
+        "createdAt": "2026-12-10T12:28:02.794Z",
+        "recipeId": null
+    },
+    {
+        "id": "like:00000000-0000-4000-8000-000000000012:00000000-0000-4000-8000-000000000101",
+        "message": "Luna Chen liked your Midnight miso noodles",
+        "createdAt": "2026-12-10T12:28:02.784Z",
+        "recipeId": "00000000-0000-4000-8000-000000000101"
+    },
+    {
+        "id": "like:00000000-0000-4000-8000-000000000011:00000000-0000-4000-8000-000000000101",
+        "message": "Jules Park liked your Midnight miso noodles",
+        "createdAt": "2026-12-10T12:28:02.784Z",
+        "recipeId": "00000000-0000-4000-8000-000000000101"
+    },
+    {
+        "id": "like:00000000-0000-4000-8000-000000000002:00000000-0000-4000-8000-000000000101",
+        "message": "HexWhisk Moderator liked your Midnight miso noodles",
+        "createdAt": "2026-12-10T12:28:02.784Z",
+        "recipeId": "00000000-0000-4000-8000-000000000101"
+    },
+    {
+        "id": "like:00000000-0000-4000-8000-000000000011:00000000-0000-4000-8000-000000000102",
+        "message": "Jules Park liked your Strawberry moon toast",
+        "createdAt": "2026-12-10T12:28:02.784Z",
+        "recipeId": "00000000-0000-4000-8000-000000000102"
+    },
+    {
+        "id": "comment:00000000-0000-4000-8000-000000000202",
+        "message": "Jules Park commented on your Midnight miso noodles",
+        "createdAt": "2026-12-10T10:58:02.801Z",
+        "recipeId": "00000000-0000-4000-8000-000000000101"
+    },
+    {
+        "id": "comment:00000000-0000-4000-8000-000000000201",
+        "message": "Luna Chen commented on your Midnight miso noodles",
+        "createdAt": "2026-12-10T10:28:02.796Z",
+        "recipeId": "00000000-0000-4000-8000-000000000101"
+    }
+]

@@ -1,19 +1,15 @@
 //
-//  SampleRecipeService.swift
+//  SampleCommentService.swift
 //  HexWhisk
 //
-//  Created by Patryk Mikołajewicz on 26/11/2026.
+//  Created by Patryk Mikołajewicz on 10/12/2026.
 //
 
 import Foundation
 
-struct SampleRecipeService: RecipeService {
+/// Answers from `SampleData`, for previews and tests.
+struct SampleCommentService: CommentService {
     private let delay: Duration = .milliseconds(300)
-
-    func fetchRecipes() async throws -> [Recipe] {
-        try await Task.sleep(for: delay)
-        return SampleData.recipes
-    }
 
     func fetchComments(for recipeID: Recipe.ID) async throws -> [RecipeComment] {
         try await Task.sleep(for: delay)
@@ -24,28 +20,23 @@ struct SampleRecipeService: RecipeService {
         try await Task.sleep(for: delay)
         return RecipeComment(
             id: UUID().uuidString,
+            parentID: parentID,
             author: SampleData.mika,
             text: text,
             createdAt: .now,
             likeCount: 0,
             isLiked: false,
-            photoName: nil,
             mentionedName: nil,
             replies: []
         )
     }
 
-    func fetchCurrentProfile() async throws -> CreatorProfile {
+    func setLiked(_ isLiked: Bool, commentID: RecipeComment.ID) async throws -> LikeState {
         try await Task.sleep(for: delay)
-        return SampleData.mikaProfile
+        return LikeState(isLiked: isLiked, likeCount: isLiked ? 1 : 0)
     }
 
-    func fetchActivity() async throws -> [ProfileActivity] {
-        try await Task.sleep(for: delay)
-        return SampleData.activity
-    }
-
-    func shareRecipe(_ draft: RecipeDraft) async throws {
+    func deleteComment(id: RecipeComment.ID) async throws {
         try await Task.sleep(for: delay)
     }
 }

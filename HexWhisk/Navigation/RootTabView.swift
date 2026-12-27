@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(\.recipeService) private var recipeService
     @State private var router = AppRouter()
     @State private var savedRecipes = SavedRecipesStore()
 
@@ -46,8 +48,23 @@ struct RootTabView: View {
                 ShareRecipeView()
             }
         }
-        .fullScreenCover(item: $router.presentedAuthRoute) { route in
+        .fullScreenCover(item: $router.presentedAuthRoute) {
+            router.finishAuth(session)
+        } content: { route in
             AuthFlowView(startRoute: route)
+        }
+        .task(id: session.generation) {
+            // Bookmarks follow the account: fill them after login, empty them after logout.
+            if session.isLoggedIn {
+                await savedRecipes.refresh(using: recipeService)
+            } else {
+                savedRecipes.clear()
+            }
+        }
+        .onChange(of: session.hasExpired) { _, hasExpired in
+            guard hasExpired else { return }
+            session.hasExpired = false
+            router.showLoginPrompt()
         }
         .environment(router)
         .environment(savedRecipes)
@@ -56,4 +73,5 @@ struct RootTabView: View {
 
 #Preview {
     RootTabView()
+        .environment(SessionStore.preview(isLoggedIn: false))
 }

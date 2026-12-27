@@ -10,18 +10,28 @@ import SwiftUI
 struct SavedView: View {
     @Environment(\.recipeService) private var recipeService
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
     @Environment(SavedRecipesStore.self) private var savedRecipesStore
     @State private var viewModel = SavedViewModel()
 
     var body: some View {
         BaseScreenView(title: AppTab.saved.navigationTitle) {
-            LoadStateView(state: viewModel.state) {
-                await viewModel.load(using: recipeService)
-            } content: { recipes in
-                content(saved: viewModel.savedRecipes(in: recipes, savedIDs: savedRecipesStore.savedRecipeIDs))
-            }
-            .task {
-                await viewModel.load(using: recipeService)
+            if session.isLoggedIn {
+                LoadStateView(state: viewModel.state) {
+                    await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
+                } content: { recipes in
+                    // Filtered by the store, so un-saving here removes the card right away.
+                    content(saved: viewModel.savedRecipes(in: recipes, savedIDs: savedRecipesStore.savedRecipeIDs))
+                }
+                .task {
+                    await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
+                }
+            } else {
+                LoginRequiredView(
+                    title: "Your spellbook is locked",
+                    systemImage: "bookmark",
+                    message: "Log in to keep the recipes you love in one place."
+                )
             }
         }
     }
@@ -89,6 +99,9 @@ struct SavedView: View {
             .animation(.smooth(duration: 0.25), value: visible)
         }
         .scrollDismissesKeyboard(.interactively)
+        .refreshable {
+            await viewModel.load(using: recipeService, savedRecipes: savedRecipesStore)
+        }
     }
 }
 
@@ -96,4 +109,5 @@ struct SavedView: View {
     SavedView()
         .environment(AppRouter())
         .environment(SavedRecipesStore())
+        .environment(SessionStore.preview())
 }

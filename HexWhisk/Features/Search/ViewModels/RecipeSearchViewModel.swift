@@ -33,19 +33,9 @@ final class RecipeSearchViewModel {
         RecipeTag.allCases.filter { selectedTags.contains($0) } + RecipeTag.allCases.filter { !selectedTags.contains($0) }
     }
 
-    func results(in recipes: [Recipe]) -> [Recipe] {
-        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
-        let matches = recipes.filter { recipe in
-            let matchesQuery = trimmedQuery.isEmpty
-                || recipe.title.localizedCaseInsensitiveContains(trimmedQuery)
-                || recipe.creator.name.localizedCaseInsensitiveContains(trimmedQuery)
-            return matchesQuery && selectedTags.isSubset(of: Set(recipe.tags))
-        }
-        switch sortOrder {
-        case .mostLoved: return matches.sorted { $0.likeCount > $1.likeCount }
-        case .quickest: return matches.sorted { $0.cookTimeMinutes < $1.cookTimeMinutes }
-        case .newest: return matches.sorted { $0.createdAt > $1.createdAt }
-        }
+    /// What the server searches for. The view reruns the search whenever it changes.
+    var recipeQuery: RecipeQuery {
+        RecipeQuery(text: query, tags: selectedTags, sortOrder: sortOrder)
     }
 
     func toggle(_ tag: RecipeTag) {
@@ -56,10 +46,23 @@ final class RecipeSearchViewModel {
         }
     }
 
+    /// The first search runs at once. Later ones wait until typing pauses; a newer search
+    /// cancels the waiting one, so only the last change reaches the server.
+    func search(using service: any RecipeService) async {
+        if state.value != nil {
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+            } catch {
+                return
+            }
+        }
+        await load(using: service)
+    }
+
+    /// Keeps the previous results on screen while the new ones load.
     func load(using service: any RecipeService) async {
-        guard state.value == nil else { return }
         do {
-            state = .loaded(try await service.fetchRecipes())
+            state = .loaded(try await service.fetchRecipes(recipeQuery))
         } catch is CancellationError {
             return
         } catch {

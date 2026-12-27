@@ -9,6 +9,8 @@ import SwiftUI
 
 struct NavigationMenuPanel: View {
     @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 14) {
@@ -30,16 +32,24 @@ struct NavigationMenuPanel: View {
                 tabAction(for: .saved)
                 NavigationMenuQuickAction(title: "Share", systemImage: "plus") {
                     router.presentedOverlay = nil
-                    router.presentedSheet = .shareRecipe
+                    router.requireLogin(session) {
+                        router.presentedSheet = .shareRecipe
+                    }
                 }
             }
             .padding(.horizontal, 10)
             .padding(.top, 10)
 
             VStack(spacing: 4) {
-                NavigationMenuRow(title: "Invite Friends", subtitle: "Share your madness", systemImage: "envelope") {}
-                NavigationMenuRow(title: "Help and feedback", subtitle: "Ask for direction", systemImage: "bubble.left") {}
-                NavigationMenuRow(title: "About", subtitle: "Find out about us", systemImage: "ellipsis") {}
+                inviteRow
+                NavigationMenuRow(title: "Help and feedback", subtitle: "Ask for direction", systemImage: "bubble.left") {
+                    router.presentedOverlay = nil
+                    openURL(AppLinks.help)
+                }
+                NavigationMenuRow(title: "About", subtitle: "Find out about us", systemImage: "ellipsis") {
+                    router.presentedOverlay = nil
+                    openURL(AppLinks.about)
+                }
                 NavigationMenuRow(title: "Settings", subtitle: "Change up your settings", systemImage: "gearshape") {
                     router.presentedOverlay = nil
                     router.presentedSheet = .settings
@@ -49,6 +59,26 @@ struct NavigationMenuPanel: View {
             .padding(.bottom, 10)
         }
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
+    }
+
+    /// Shares a link to your profile. Guests are asked to log in first, since they have no profile.
+    @ViewBuilder
+    private var inviteRow: some View {
+        if let profile = session.profile {
+            ShareLink(item: AppLinks.profile(handle: profile.creator.handle), message: Text("Cook with me on HexWhisk")) {
+                NavigationMenuRowLabel(
+                    title: "Invite Friends",
+                    subtitle: profile.isPublic ? "Share your madness" : "Your profile is private, so friends see only your name",
+                    systemImage: "envelope"
+                )
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationMenuRow(title: "Invite Friends", subtitle: "Share your madness", systemImage: "envelope") {
+                router.presentedOverlay = nil
+                router.requireLogin(session) {}
+            }
+        }
     }
 
     private func tabAction(for tab: AppTab) -> some View {
@@ -63,4 +93,5 @@ struct NavigationMenuPanel: View {
     NavigationMenuPanel()
         .padding(20)
         .environment(AppRouter())
+        .environment(SessionStore.preview())
 }

@@ -9,11 +9,16 @@ import SwiftUI
 
 struct RecipeDetailView: View {
     @Environment(SavedRecipesStore.self) private var savedRecipes
+    @Environment(AppRouter.self) private var router
+    @Environment(SessionStore.self) private var session
+    @Environment(\.recipeService) private var recipeService
     @State private var viewModel: RecipeDetailViewModel
     @State private var isShowingComments = false
+    /// A comment author tapped in the comments sheet; the sheet closes and their profile opens here.
+    @State private var openedCreator: Creator?
 
     init(recipe: Recipe) {
-        // The Settings value is only the starting choice; the picker below can override it per recipe.
+        // The Settings unit is only the starting choice; the picker below can override it per recipe.
         _viewModel = State(
             initialValue: RecipeDetailViewModel(
                 recipe: recipe,
@@ -27,7 +32,7 @@ struct RecipeDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                RecipePhoto(name: recipe.photoName, height: 228)
+                RecipeGalleryView(media: recipe.media, coverURL: recipe.photoURL)
 
                 Text(recipe.title)
                     .font(.title.bold())
@@ -35,7 +40,9 @@ struct RecipeDetailView: View {
 
                 creatorRow
                 servingsRow
-                nutrition
+                if !recipe.nutritionPerServing.isEmpty {
+                    nutrition
+                }
 
                 ingredientsHeader
                 Text(viewModel.ingredientsText)
@@ -63,17 +70,40 @@ struct RecipeDetailView: View {
                 socialActions
             }
         }
+        .task {
+            await viewModel.load(using: recipeService)
+        }
         .sheet(isPresented: $isShowingComments) {
-            CommentsView(recipe: recipe)
+            // Reload so the toolbar shows the new comment count.
+            Task { await viewModel.load(using: recipeService) }
+        } content: {
+            CommentsView(recipe: recipe) {
+                // The prompt can't show over this sheet, so close it and reopen the comments after login.
+                isShowingComments = false
+                router.requireLogin(session) {
+                    isShowingComments = true
+                }
+            } onOpenProfile: { creator in
+                isShowingComments = false
+                openedCreator = creator
+            }
+        }
+        .navigationDestination(item: $openedCreator) { creator in
+            CreatorProfileView(creator: creator)
         }
     }
 
     private var creatorRow: some View {
         HStack(spacing: 8) {
-            CreatorAvatar(creator: recipe.creator, size: 26)
-            Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min · \(recipe.difficulty.title)")
-                .font(.footnote)
-                .foregroundStyle(Color.clubInk)
+            NavigationLink(value: recipe.creator) {
+                HStack(spacing: 8) {
+                    CreatorAvatar(creator: recipe.creator, size: 26)
+                    Text("\(recipe.creator.name) · \(recipe.cookTimeMinutes) min · \(recipe.difficulty.title)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.clubInk)
+                }
+            }
+            .buttonStyle(.plain)
             Spacer()
             if let tag = recipe.tags.first {
                 Text(tag.title)
@@ -85,11 +115,11 @@ struct RecipeDetailView: View {
 
     private var servingsRow: some View {
         HStack {
-            Text("^[\(viewModel.servings) serving](inflect: true) · per-serving nutrition")
+            Text(servingsText)
                 .font(.subheadline)
                 .foregroundStyle(Color.clubInk)
             Spacer()
-            Stepper("Servings", value: $viewModel.servings, in: 1...12)
+            Stepper("Servings", value: $viewModel.servings, in: 1...max(12, recipe.servings))
                 .labelsHidden()
         }
     }
@@ -108,16 +138,31 @@ struct RecipeDetailView: View {
         }
     }
 
+    private var servingsText: AttributedString {
+        recipe.nutritionPerServing.isEmpty
+            ? AttributedString(localized: "^[\(viewModel.servings) serving](inflect: true)")
+            : AttributedString(localized: "^[\(viewModel.servings) serving](inflect: true) · per-serving nutrition")
+    }
+
     private var nutrition: some View {
         let values = recipe.nutritionPerServing
-        return HStack(spacing: 6) {
-            metric(value: "\(values.calories)", label: "kcal")
-            metric(value: "\(values.proteinGrams)g", label: "Protein")
-            metric(value: "\(values.carbsGrams)g", label: "Carbs")
-            metric(value: "\(values.fatGrams)g", label: "Fat")
+        let total = viewModel.totalNutrition
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                metric(value: "\(values.calories)", label: "kcal")
+                metric(value: "\(values.proteinGrams)g", label: "Protein")
+                metric(value: "\(values.carbsGrams)g", label: "Carbs")
+                metric(value: "\(values.fatGrams)g", label: "Fat")
+            }
+            .padding(12)
+            .background(Color.clubLavender, in: .rect(cornerRadius: 20))
+
+            Text("Total for ^[\(viewModel.servings) serving](inflect: true): \(total.calories) kcal · \(total.proteinGrams)g P · \(total.carbsGrams)g C · \(total.fatGrams)g F")
+                .font(.footnote)
+                .foregroundStyle(Color.clubMutedInk)
+                .contentTransition(.numericText())
+                .animation(.default, value: viewModel.servings)
         }
-        .padding(12)
-        .background(Color.clubLavender, in: .rect(cornerRadius: 20))
     }
 
     private func metric(value: String, label: String) -> some View {
@@ -157,16 +202,18 @@ struct RecipeDetailView: View {
     @ViewBuilder
     private var socialActions: some View {
         Button {
-            viewModel.toggleLike()
+            router.requireLogin(session) {
+                Task { await viewModel.toggleLike(using: recipeService) }
+            }
         } label: {
-            Label("\(viewModel.likeCount)", systemImage: viewModel.isLiked ? "heart.fill" : "heart")
+            iconAndText(recipe.isLiked ? "heart.fill" : "heart", "\(recipe.likeCount)")
         }
-        .accessibilityLabel(viewModel.isLiked ? "Unlike, \(viewModel.likeCount) likes" : "Like, \(viewModel.likeCount) likes")
+        .accessibilityLabel(recipe.isLiked ? "Unlike, \(recipe.likeCount) likes" : "Like, \(recipe.likeCount) likes")
 
         Button {
             isShowingComments = true
         } label: {
-            Label("\(recipe.commentCount)", systemImage: "bubble.left")
+            iconAndText("bubble.left", "\(recipe.commentCount)")
         }
         .accessibilityLabel("Comments, \(recipe.commentCount)")
 
@@ -174,9 +221,22 @@ struct RecipeDetailView: View {
 
         let isSaved = savedRecipes.isSaved(recipe)
         Button {
-            savedRecipes.toggle(recipe)
+            router.requireLogin(session) {
+                Task { await savedRecipes.setSaved(!isSaved, recipe, using: recipeService) }
+            }
         } label: {
-            Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "bookmark.fill" : "bookmark")
+            iconAndText(isSaved ? "bookmark.fill" : "bookmark", isSaved ? "Saved" : "Save")
+        }
+        .accessibilityLabel(isSaved ? "Saved" : "Save")
+    }
+
+    /// The bottom bar shows a `Label` as its icon only, which hid the counts and "Saved",
+    /// so the buttons spell out both parts.
+    private func iconAndText(_ systemImage: String, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(text)
+                .monospacedDigit()
         }
     }
 }
@@ -186,4 +246,6 @@ struct RecipeDetailView: View {
         RecipeDetailView(recipe: SampleData.misoNoodles)
     }
     .environment(SavedRecipesStore())
+    .environment(AppRouter())
+    .environment(SessionStore.preview())
 }

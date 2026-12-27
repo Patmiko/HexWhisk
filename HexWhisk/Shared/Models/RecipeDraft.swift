@@ -5,15 +5,19 @@
 //  Created by Patryk Mikołajewicz on 26/11/2026.
 //
 
+
 import Foundation
 
-struct RecipeDraft: Codable, Hashable {
+/// A recipe the cook is about to publish.
+struct RecipeDraft: Hashable {
     let title: String
-    let photoData: Data?
+    /// Sent with the recipe itself. Videos are uploaded afterwards, one by one, with their thumbnails.
+    let photos: [DraftMedia]
     let servings: Int
     let cookTimeMinutes: Int
+    let difficulty: Difficulty
     let tags: [RecipeTag]
-    let ingredientsText: String
-    let preparationText: String
+    let ingredients: [Ingredient]
+    let steps: [String]
     let nutritionPerServing: Nutrition
 }

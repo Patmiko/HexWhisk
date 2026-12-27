@@ -37,6 +37,20 @@ export function trimToNull({ value }: TransformFnParams): unknown {
 }
 
 /**
+ * Multipart forms send booleans as text: "true" and "false" become booleans.
+ * Anything else is passed through unchanged, so `@IsBoolean()` rejects it.
+ */
+export function toBoolean({ value }: TransformFnParams): unknown {
+  if (value === "true") {
+    return true;
+  }
+  if (value === "false") {
+    return false;
+  }
+  return value;
+}
+
+/**
  * Multipart forms can only carry text, so a list is sent there as a JSON string.
  * Returns the parsed value, or the original value when it is not valid JSON (validation then rejects it).
  */
